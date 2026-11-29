@@ -103,7 +103,9 @@ export const faq: Page = {
             {
               question: 'Does Thoughts collect any data?',
               answer: [
-                'No. The only network request Thoughts makes is a daily check for updates, and it sends nothing you saved.',
+                'No. The only network request Thoughts makes is a daily check for updates, and it sends nothing you saved. The local HTTP server for agents is off unless you start it with ',
+                { code: 'thoughts mcp --http' },
+                ', and only your own Mac can reach it.',
               ],
             },
             {
@@ -115,7 +117,7 @@ export const faq: Page = {
             {
               question: 'Can my AI agents use Thoughts?',
               answer: [
-                'Yes. Thoughts has an MCP server and a command line tool, so agents like Claude Code and Cursor can add, search and check off thoughts. See ',
+                'Yes. Thoughts has an MCP server and a command line tool, so agents like Claude Code and Cursor can add, search, edit and check off thoughts. See ',
                 { link: { label: 'Thoughts for AI agents', href: '/mcp' } },
                 '.',
               ],

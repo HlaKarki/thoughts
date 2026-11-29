@@ -19,11 +19,14 @@ export const mcp: Page = {
         {
           kind: 'list',
           items: [
-            [{ code: 'list_thoughts' }, ' lists open thoughts, or done ones too.'],
-            [{ code: 'add_thought' }, ' adds a thought from text, or a screenshot thought from an image file.'],
+            [{ code: 'list_thoughts' }, ' lists open thoughts, or done ones too, and can narrow them by date.'],
+            [{ code: 'add_thought' }, ' adds a thought from text, or a screenshot thought from an image.'],
             [{ code: 'search_thoughts' }, ' searches every thought, including the text inside screenshots.'],
-            [{ code: 'show_thought' }, ' shows one thought with its source.'],
+            [{ code: 'show_thought' }, ' shows one thought with its source, and the screenshot itself.'],
+            [{ code: 'edit_thought' }, ' changes the text of a thought, or the note of a screenshot.'],
             [{ code: 'mark_done' }, ' checks a thought off, or opens it again.'],
+            [{ code: 'clear_done' }, ' clears done thoughts from the list. Their files stay.'],
+            [{ code: 'delete_thought' }, ' moves a thought to the Trash, so you can put it back.'],
             [{ code: 'thought_path' }, ' gives the path of a thought\'s file or image, so the agent can read it.'],
           ],
         },
