@@ -17,6 +17,7 @@ let package = Package(
     .package(
       url: "https://github.com/modelcontextprotocol/swift-sdk.git", .upToNextMinor(from: "0.12.1")),
     .package(url: "https://github.com/apple/swift-log.git", .upToNextMinor(from: "1.17.2")),
+    .package(url: "https://github.com/apple/swift-nio.git", .upToNextMinor(from: "2.105.0")),
   ],
   targets: [
     .target(
@@ -37,6 +38,9 @@ let package = Package(
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "MCP", package: "swift-sdk"),
         .product(name: "Logging", package: "swift-log"),
+        .product(name: "NIOCore", package: "swift-nio"),
+        .product(name: "NIOPosix", package: "swift-nio"),
+        .product(name: "NIOHTTP1", package: "swift-nio"),
       ]
     ),
     .testTarget(

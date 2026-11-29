@@ -10,6 +10,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - Agents can edit a thought, move one to the Trash and clear done thoughts. The command line has `edit`, `delete` and `clear-done`.
 - Agents can see a screenshot and read its text, and can add an image without a file on disk.
 - MCP clients can list your open thoughts as resources, and hear when they change.
+- `thoughts mcp --http` serves MCP clients on this Mac that connect by address. It is off unless you start it, and every request needs the token that `thoughts mcp --show-token` prints.
 - `thoughts add` takes `--url` and `--title`. `thoughts list` and `thoughts search` take `--limit`, `--since` and `--before`.
 
 ### Changed
