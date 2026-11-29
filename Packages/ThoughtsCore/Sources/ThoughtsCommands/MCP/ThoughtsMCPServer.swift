@@ -6,6 +6,7 @@ import ThoughtsCore
 public struct ThoughtsMCPServer: Sendable {
   private let environment: CommandEnvironment
   private let recognizer = BackgroundRecognizer()
+  private let watch: ResourceWatch
   private let imageWait: Duration
 
   public init(environment: CommandEnvironment, imageWait: Duration = .seconds(5)) {
@@ -14,6 +15,7 @@ public struct ThoughtsMCPServer: Sendable {
     guarded.stdin = { nil }
     guarded.out = environment.err
     self.environment = guarded
+    watch = ResourceWatch(environment: guarded)
   }
 
   public func tools() -> [Tool] { ToolCatalog.all }
@@ -31,22 +33,76 @@ public struct ThoughtsMCPServer: Sendable {
   }
 
   public func run(transport: any Transport = StdioTransport()) async throws {
+    await (try await start(transport: transport)).finish()
+  }
+
+  struct Running: Sendable {
+    fileprivate let server: Server
+    fileprivate let watch: ResourceWatch
+    fileprivate let session: UUID
+
+    func finish() async {
+      await server.waitUntilCompleted()
+      await watch.end(session)
+      await server.stop()
+    }
+  }
+
+  func start(transport: any Transport) async throws -> Running {
     let server = Server(
       name: "thoughts", version: environment.version, instructions: ToolCatalog.instructions,
-      capabilities: .init(tools: .init(listChanged: false)))
+      capabilities: .init(
+        resources: .init(subscribe: true, listChanged: true), tools: .init(listChanged: false)))
     let client = ClientName()
+    let session = UUID()
     let tools = tools()
     await server.withMethodHandler(ListTools.self) { _ in ListTools.Result(tools: tools) }
     await server.withMethodHandler(CallTool.self) { parameters in
       await self.call(
         parameters.name, arguments: parameters.arguments ?? [:], clientName: client.value)
     }
+    await serveResources(on: server, session: session)
     let ordered = await DrainingTransport.wrapping(transport) { name in
       if client.value == nil { client.value = name }
     }
     try await server.start(transport: ordered)
-    await server.waitUntilCompleted()
-    await server.stop()
+    return Running(server: server, watch: watch, session: session)
+  }
+
+  private func serveResources(on server: Server, session: UUID) async {
+    let resources = ThoughtResources(environment: environment)
+    let watch = watch
+    let begin = { @Sendable [weak server] in
+      guard let server else { return }
+      await watch.begin(session) { [weak server] notice in
+        switch notice {
+        case .listChanged: try? await server?.notify(ResourceListChangedNotification.message())
+        case .updated(let id):
+          try? await server?.notify(
+            ResourceUpdatedNotification.message(.init(uri: ThoughtResources.uri(of: id))))
+        }
+      }
+    }
+    await server.withMethodHandler(ListResources.self) { parameters in
+      await begin()
+      return try resources.list(cursor: parameters.cursor)
+    }
+    await server.withMethodHandler(ListResourceTemplates.self) { _ in
+      ListResourceTemplates.Result(templates: [ThoughtResources.template])
+    }
+    await server.withMethodHandler(ReadResource.self) { try resources.read($0.uri) }
+    await server.withMethodHandler(ResourceSubscribe.self) { parameters in
+      let id = try resources.find(parameters.uri).thought.id
+      await begin()
+      await watch.subscribe(session, to: id)
+      return Empty()
+    }
+    await server.withMethodHandler(ResourceUnsubscribe.self) { parameters in
+      if let id = ThoughtResources.id(in: parameters.uri) {
+        await watch.unsubscribe(session, from: id)
+      }
+      return Empty()
+    }
   }
 
   private static func message(for error: Error) -> String {

@@ -66,25 +66,28 @@ private final class MCPScratch {
   }
 
   private func makeServer() -> ThoughtsMCPServer {
+    ThoughtsMCPServer(environment: environment, imageWait: imageWait)
+  }
+
+  var environment: CommandEnvironment {
     let trashFolder = root.appendingPathComponent("Trash")
     let location = StorageLocation(
       environment: ["THOUGHTS_DIR": root.appendingPathComponent("Thoughts").path], home: root)
-    return ThoughtsMCPServer(
-      environment: CommandEnvironment(
-        location: location,
-        indexURL: location.indexURL,
-        recognizer: recognizer,
-        stdin: { "unread stdin" },
-        out: { [out] in out.add($0) },
-        err: { [err] in err.add($0) },
-        version: version,
-        trash: { url in
-          try FileManager.default.createDirectory(
-            at: trashFolder, withIntermediateDirectories: true)
-          let landed = trashFolder.appendingPathComponent(url.lastPathComponent)
-          try FileManager.default.moveItem(at: url, to: landed)
-          return landed
-        }), imageWait: imageWait)
+    return CommandEnvironment(
+      location: location,
+      indexURL: location.indexURL,
+      recognizer: recognizer,
+      stdin: { "unread stdin" },
+      out: { [out] in out.add($0) },
+      err: { [err] in err.add($0) },
+      version: version,
+      trash: { url in
+        try FileManager.default.createDirectory(
+          at: trashFolder, withIntermediateDirectories: true)
+        let landed = trashFolder.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: landed)
+        return landed
+      })
   }
 
   var trashed: [String] {
@@ -531,4 +534,71 @@ private let initializedLine = #"{"jsonrpc":"2.0","method":"notifications/initial
   let transport = ScriptedTransport(lines: [initializedLine])
   try await MCPScratch().server.run(transport: transport)
   #expect(await transport.sent.isEmpty)
+}
+
+@Test(.timeLimit(.minutes(1))) func resourcesListReadAndRefuseUnknownLinks() async throws {
+  let scratch = MCPScratch()
+  let shot = try await scratch.addImage()
+  let uri = "thought://" + shot.record.id
+  let read = #"{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"\#(uri)"}}"#
+  let transport = ScriptedTransport(lines: [
+    initializeLine, initializedLine,
+    #"{"jsonrpc":"2.0","id":2,"method":"resources/list"}"#, read,
+    #"{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"thought://zzzzzzzz"}}"#,
+    #"{"jsonrpc":"2.0","id":5,"method":"resources/list","params":{"cursor":"nonsense"}}"#,
+  ])
+  try await scratch.server.run(transport: transport)
+
+  let sent = await transport.sent
+  func answer(_ id: Int) throws -> [String: Value] {
+    try #require(sent.first { $0["id"]?.intValue == id })
+  }
+  let listed = try answer(2)["result"]?.objectValue?["resources"]?.arrayValue
+  #expect(listed?.compactMap { $0.objectValue?["uri"]?.stringValue } == [uri])
+  let contents = try answer(3)["result"]?.objectValue?["contents"]?.arrayValue
+  #expect(
+    contents?.compactMap { $0.objectValue?["mimeType"]?.stringValue }
+      == ["text/markdown", "image/jpeg"])
+  #expect(try answer(4)["error"]?.objectValue?["code"]?.intValue == -32002)
+  #expect(try answer(5)["error"]?.objectValue?["code"]?.intValue == -32602)
+}
+
+private actor Notices {
+  private(set) var all: [ResourceWatch.Notice] = []
+
+  func add(_ notice: ResourceWatch.Notice) {
+    all.append(notice)
+  }
+
+  func wait(for notice: ResourceWatch.Notice) async throws {
+    while !all.contains(notice) { try await Task.sleep(for: .milliseconds(20)) }
+  }
+}
+
+@Test(.timeLimit(.minutes(1))) func aSessionHearsAboutNewThoughtsAndOnesItSubscribedTo()
+  async throws
+{
+  let scratch = MCPScratch()
+  let first = try record(await scratch.call("add_thought", ["text": "watched"]))
+  let other = try record(await scratch.call("add_thought", ["text": "ignored"]))
+  let watched = try #require(ThoughtID(rawValue: first.id))
+  let ignored = try #require(ThoughtID(rawValue: other.id))
+  let watch = ResourceWatch(environment: scratch.environment)
+  let notices = Notices()
+  let session = UUID()
+  await watch.begin(session) { await notices.add($0) }
+  await watch.subscribe(session, to: watched)
+
+  for thought in [other, first] {
+    await scratch.call(
+      "edit_thought",
+      ["id": .string(thought.id), "text": "changed", "version": .string(thought.version)])
+  }
+  try await notices.wait(for: .updated(watched))
+  #expect(await !notices.all.contains(.updated(ignored)))
+  #expect(await !notices.all.contains(.listChanged))
+
+  await scratch.call("add_thought", ["text": "new"])
+  try await notices.wait(for: .listChanged)
+  await watch.end(session)
 }
