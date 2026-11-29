@@ -68,7 +68,11 @@ private final class Scratch {
       recognizer: recognizer ? self.recognizer : nil,
       stdin: { stdin },
       out: { [out] in out.add($0) },
-      err: { [err] in err.add($0) }
+      err: { [err] in err.add($0) },
+      trash: { url in
+        try FileManager.default.removeItem(at: url)
+        return url
+      }
     )
   }
 
@@ -346,4 +350,33 @@ private func decodeRecords(_ text: String) throws -> [ThoughtRecord] {
   let loose = scratch.root.appendingPathComponent("loose")
   try Data().write(to: loose)
   #expect(CommandEnvironment.appName(forExecutable: loose) == "Thoughts")
+}
+
+@Test func limitKeepsTheNewestAndPrintsThemOldestFirst() async throws {
+  let scratch = Scratch()
+  for name in ["one", "two", "three"] {
+    await scratch.run("add", name)
+    try await Task.sleep(for: .milliseconds(5))
+  }
+  scratch.out.reset()
+  #expect(await scratch.run("list", "--limit", "2", "--json") == 0)
+  #expect(try decodeRecords(scratch.out.text).map(\.text) == ["two", "three"])
+  scratch.out.reset()
+  #expect(await scratch.run("list", "--before", "2026-01-01") == 0)
+  #expect(scratch.out.all.isEmpty)
+  #expect(await scratch.run("list", "--limit", "0") == ExitCode.validationFailure.rawValue)
+  #expect(await scratch.run("list", "--since", "soon") == ExitCode.validationFailure.rawValue)
+}
+
+@Test func editAndDeleteCommandsChangeTheFiles() async throws {
+  let scratch = Scratch()
+  await scratch.run("add", "buy milk")
+  let id = try #require(scratch.out.all.first)
+  #expect(await scratch.run("edit", id, "--text", "buy oat milk") == 0)
+  scratch.out.reset()
+  await scratch.run("list", "--json")
+  #expect(try decodeRecords(scratch.out.text).map(\.text) == ["buy oat milk"])
+  #expect(await scratch.run("delete", String(id.prefix(5))) == 1)
+  #expect(await scratch.run("delete", id) == 0)
+  #expect(try FileManager.default.contentsOfDirectory(atPath: scratch.folder.path).isEmpty)
 }

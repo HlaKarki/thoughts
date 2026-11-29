@@ -11,6 +11,7 @@ public struct CommandEnvironment: Sendable {
   public var out: @Sendable (String) -> Void
   public var err: @Sendable (String) -> Void
   public var version: String
+  public var trash: @Sendable (URL) throws -> URL
 
   public init(
     location: StorageLocation,
@@ -19,7 +20,8 @@ public struct CommandEnvironment: Sendable {
     stdin: @escaping @Sendable () throws -> String?,
     out: @escaping @Sendable (String) -> Void,
     err: @escaping @Sendable (String) -> Void,
-    version: String = "dev"
+    version: String = "dev",
+    trash: @escaping @Sendable (URL) throws -> URL = ThoughtStore.moveToTrash
   ) {
     self.location = location
     self.indexURL = indexURL
@@ -28,6 +30,7 @@ public struct CommandEnvironment: Sendable {
     self.out = out
     self.err = err
     self.version = version
+    self.trash = trash
   }
 
   public static func live() throws -> CommandEnvironment {
@@ -106,5 +109,10 @@ extension CommandEnvironment {
     let store = ThoughtStore(folder: folder)
     let index = try SearchIndex(url: indexURL, folder: folder)
     return (store, index, IndexSync(store: store, index: index, recognizer: recognizer))
+  }
+
+  func lookup() throws -> (lookup: ThoughtLookup, store: ThoughtStore, index: SearchIndex) {
+    let (store, index, sync) = try open()
+    return (ThoughtLookup(store: store, index: index, sync: sync), store, index)
   }
 }

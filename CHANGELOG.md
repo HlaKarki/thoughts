@@ -7,6 +7,16 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Added
 
 - Search understands quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name`, in the panel, the command line and MCP.
+- Agents can edit a thought, move one to the Trash and clear done thoughts. The command line has `edit`, `delete` and `clear-done`.
+- Agents can see a screenshot and read its text, and can add an image without a file on disk.
+- `thoughts add` takes `--url` and `--title`. `thoughts list` and `thoughts search` take `--limit`, `--since` and `--before`.
+
+### Changed
+
+- The MCP list and search tools return a page at a time, newest first, with a total. They returned every thought at once before.
+- Search through MCP answers within about 5 seconds and says how many screenshots it is still reading.
+- MCP tools say which argument is wrong and refuse ones they don't know.
+- Finding a thought by its ID no longer reads every file.
 
 ## 1.1.0 (2026-11-27)
 

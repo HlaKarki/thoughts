@@ -19,8 +19,7 @@ struct ShowCommand: EnvironmentCommand {
   static func load(
     matching id: String, in environment: CommandEnvironment
   ) throws -> (Thought, ThoughtStore) {
-    let (store, _, sync) = try environment.open()
-    _ = try sync.reconcile(nil)
-    return (try store.thought(matching: id), store)
+    let (lookup, store, _) = try environment.lookup()
+    return (try lookup.find(id), store)
   }
 }

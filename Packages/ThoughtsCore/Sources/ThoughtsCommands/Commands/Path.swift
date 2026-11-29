@@ -12,8 +12,7 @@ struct PathCommand: EnvironmentCommand {
   }
 
   static func path(matching id: String, in environment: CommandEnvironment) throws -> String {
-    let store = ThoughtStore(folder: try environment.location.resolve())
-    let thought = try store.thought(matching: id)
-    return CopyFormat.path(of: thought, store: store).path
+    let (lookup, store, _) = try environment.lookup()
+    return CopyFormat.path(of: try lookup.find(id), store: store).path
   }
 }
