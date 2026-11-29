@@ -669,6 +669,7 @@ final class ListModel {
     hover.clear()
     armFeedbackEnd()
     Task { await checkStorage() }
+    live.refresh()
   }
 
   var shownFeedback: Feedback? {

@@ -226,6 +226,28 @@ private func makeWatcher(
     })
 }
 
+@Test func refreshReportsWhatAnotherProcessIndexedWithoutAFileEvent() async throws {
+  let scratch = Scratch()
+  let index = try scratch.makeIndex()
+  let thought = try scratch.store.add(
+    NewThought(content: .image(.data(png(side: 8), .png), note: "")))
+  let deliveries = Deliveries()
+  let live = LiveIndex(location: scratch.location, index: index, recognizer: nil)
+  try live.start { deliveries.record($0) }
+  defer { live.stop() }
+  #expect(await eventually { deliveries.count > 0 })
+  try await Task.sleep(for: .milliseconds(600))
+  let seen = deliveries.count
+
+  let other = IndexSync(store: scratch.store, index: index, recognizer: FakeRecognizer())
+  _ = try other.recognizePending()
+  live.refresh()
+  #expect(await eventually { deliveries.sawUpdate(of: thought.file.lastPathComponent) })
+  live.refresh()
+  try await Task.sleep(for: .milliseconds(300))
+  #expect(deliveries.count == seen + 1)
+}
+
 @Test func restartListsFilesAddedWhileStopped() async throws {
   let scratch = Scratch()
   let deliveries = Deliveries()
