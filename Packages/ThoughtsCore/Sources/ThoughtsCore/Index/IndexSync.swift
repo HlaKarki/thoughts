@@ -156,7 +156,7 @@ public struct IndexSync: Sendable {
 
   private static let batchSize = 8
 
-  func recognizePending() throws -> IndexChanges {
+  public func recognizePending() throws -> IndexChanges {
     var changes = IndexChanges()
     guard let recognizer else { return changes }
     let pending = try index.states()

@@ -114,6 +114,36 @@ public final class SearchIndex: Sendable {
     }
   }
 
+  public func file(of id: ThoughtID) throws -> String? {
+    let names = try Self.wrapped {
+      try pool.read {
+        try String.fetchAll(
+          $0,
+          sql: "SELECT file FROM thoughts WHERE id = ? AND malformed = 0 AND demotion IS NULL",
+          arguments: [id.rawValue])
+      }
+    }
+    return names.first { DuplicateIDs.owns($0, id) }
+  }
+
+  public func recognizedText(of id: ThoughtID) throws -> String? {
+    try Self.wrapped {
+      try pool.read {
+        try String.fetchOne(
+          $0,
+          sql: """
+            SELECT recognized FROM thoughts
+            WHERE id = ? AND malformed = 0 AND demotion IS NULL AND recognized IS NOT NULL
+            """,
+          arguments: [id.rawValue])
+      }
+    }
+  }
+
+  public func unreadImages() throws -> Int {
+    try states().values.count { $0.recognized == nil && $0.image?.version != nil }
+  }
+
   public func imageTextExcerpts(for ids: [ThoughtID], query: String) throws -> [ThoughtID: String] {
     guard !ids.isEmpty, let pattern = SearchQuery(query).pattern else { return [:] }
     let wanted = Set(ids.map(\.rawValue))

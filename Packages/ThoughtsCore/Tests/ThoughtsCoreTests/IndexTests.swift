@@ -791,3 +791,60 @@ private func onlyName(in fx: Fixture) throws -> String? {
   #expect(
     SearchQuery("oat is:done app:Safari \"rye bread\"").terms.map(\.text) == ["oat", "rye bread"])
 }
+
+@Test func lookupFindsByIDInAnyCaseAndReadsTheFileAsItIsNow() throws {
+  let fx = Fixture()
+  let lookup = ThoughtLookup(store: fx.store, index: fx.index, sync: fx.sync)
+  let added = fx.addText("buy milk")
+  #expect(try lookup.find(added.id.rawValue) == added)
+  #expect(try lookup.find(added.id.rawValue.uppercased()) == added)
+  #expect(try lookup.find(String(added.id.rawValue.prefix(5)).uppercased()) == added)
+
+  let edited = try fx.store.setText("buy oat milk", of: added)
+  #expect(try lookup.find(added.id.rawValue) == edited)
+
+  try FileManager.default.removeItem(at: added.file)
+  #expect(throws: ThoughtsError.notFound(added.id.rawValue)) {
+    try lookup.find(added.id.rawValue)
+  }
+}
+
+@Test func lookupKeepsPrefixAndDuplicateRules() throws {
+  let fx = Fixture()
+  let lookup = ThoughtLookup(store: fx.store, index: fx.index, sync: fx.sync)
+  fx.writeFile("2026-11-22-101010-abcd1234.md", id: "abcd1234", body: "original")
+  fx.writeFile("2026-11-22-101010-abcd5678.md", id: "abcd5678")
+  _ = try fx.sync.reconcile(nil)
+  fx.writeFile("copy.md", id: "abcd1234", body: "copied")
+
+  #expect(try lookup.find("abcd1234").content == .text("original"))
+  _ = try fx.sync.reconcile(nil)
+  #expect(try lookup.find("abcd1234").content == .text("original"))
+  #expect(throws: ThoughtsError.notFound("abc")) { try lookup.find("abc") }
+  #expect(throws: ThoughtsError.notFound("abcd5")) {
+    try lookup.find("abcd5", allowsPrefix: false)
+  }
+  #expect(throws: ThoughtsError.self) { try lookup.find("abcd") }
+}
+
+@Test func aFoundThoughtThatChangedOnDiskIsNotOverwritten() throws {
+  let fx = Fixture()
+  let read = fx.addText("buy milk")
+  _ = try fx.store.setText("buy oat milk", of: read)
+  #expect(throws: ThoughtsError.changedOnDisk(read.id)) {
+    try fx.store.setText("buy soy milk", of: read)
+  }
+  #expect(throws: ThoughtsError.changedOnDisk(read.id)) {
+    try fx.store.setDone(true, for: read, at: Date())
+  }
+}
+
+@Test func deleteOfAFoundThoughtTakesItsOwnImage() throws {
+  let fx = Fixture()
+  let shot = fx.addImage()
+  let image = try #require(fx.store.imageURL(of: shot))
+  let moved = try fx.store.delete(shot)
+  #expect(moved.map(\.original) == [shot.file, image])
+  #expect(!FileManager.default.fileExists(atPath: shot.file.path))
+  #expect(!FileManager.default.fileExists(atPath: image.path))
+}

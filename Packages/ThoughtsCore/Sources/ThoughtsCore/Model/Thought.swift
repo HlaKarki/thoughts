@@ -13,6 +13,10 @@ public struct FileVersion: Sendable, Equatable {
     self.modified = modified
     self.size = size
   }
+
+  public var token: String {
+    String(modified.timeIntervalSinceReferenceDate.bitPattern, radix: 36) + "-" + String(size)
+  }
 }
 
 public struct Thought: Identifiable, Sendable, Equatable {
