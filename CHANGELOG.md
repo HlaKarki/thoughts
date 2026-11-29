@@ -2,6 +2,12 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## Unreleased
+
+### Added
+
+- Search understands quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name`, in the panel, the command line and MCP.
+
 ## 1.1.0 (2026-11-27)
 
 ### Changed

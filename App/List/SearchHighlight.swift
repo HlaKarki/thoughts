@@ -3,9 +3,7 @@ import ThoughtsCore
 
 enum SearchHighlight {
   static func terms(in query: String) -> [String] {
-    query.split(whereSeparator: \.isWhitespace)
-      .filter { $0.contains { $0.isLetter || $0.isNumber } }
-      .map(String.init)
+    SearchQuery(query).terms.map(\.text)
   }
 
   static func ranges(of terms: [String], in text: String) -> [Range<String.Index>] {

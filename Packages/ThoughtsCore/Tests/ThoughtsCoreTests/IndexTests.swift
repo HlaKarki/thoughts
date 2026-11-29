@@ -748,3 +748,46 @@ private func onlyName(in fx: Fixture) throws -> String? {
   }
   #expect(failures.withLock { $0 } == [])
 }
+
+@Test func searchMatchesPhrasesAndTheWordBeingTyped() throws {
+  let fx = Fixture()
+  let exact = fx.addText("buy oat milk today")
+  let apart = fx.addText("milk the oat field")
+  let longer = fx.addText("oat milkshake")
+  _ = try fx.sync.reconcile(nil)
+  #expect(Set(try fx.index.search("oat milk")) == [exact.id, apart.id, longer.id])
+  #expect(try fx.index.search("\"oat milk\"") == [exact.id])
+  #expect(Set(try fx.index.search("\"oat mil")) == [exact.id, longer.id])
+  #expect(try fx.index.search("\"oat milk\" today") == [exact.id])
+  #expect(try fx.index.search("\"\"").isEmpty)
+}
+
+@Test func searchFiltersByStateAndApp() throws {
+  let fx = Fixture()
+  let open = fx.addText("oat open", source: Source(app: "Safari"))
+  let done = fx.addText("oat done", source: Source(app: "Google Chrome"))
+  let cleared = fx.addText("oat cleared")
+  let image = fx.addImage(note: "oat receipt")
+  _ = try fx.store.setDone(true, for: cleared.id, at: Date())
+  _ = try fx.store.clearDone()
+  _ = try fx.store.setDone(true, for: done.id, at: Date())
+  _ = try fx.sync.reconcile(nil)
+  #expect(try fx.index.search("is:done") == [done.id])
+  #expect(try fx.index.search("IS:Cleared") == [cleared.id])
+  #expect(Set(try fx.index.search("oat is:open")) == [open.id, image.id])
+  #expect(try fx.index.search("is:open is:image") == [image.id])
+  #expect(try fx.index.search("is:open is:done").isEmpty)
+  #expect(try fx.index.search("app:saf") == [open.id])
+  #expect(try fx.index.search("app:\"Google Chrome\" oat") == [done.id])
+  #expect(try fx.index.search("app:chrome").isEmpty)
+}
+
+@Test func searchReadsUnknownFiltersAsText() throws {
+  let fx = Fixture()
+  let thought = fx.addText("the flag is:foo broke")
+  _ = fx.addText("foo alone")
+  _ = try fx.sync.reconcile(nil)
+  #expect(try fx.index.search("is:foo") == [thought.id])
+  #expect(
+    SearchQuery("oat is:done app:Safari \"rye bread\"").terms.map(\.text) == ["oat", "rye bread"])
+}

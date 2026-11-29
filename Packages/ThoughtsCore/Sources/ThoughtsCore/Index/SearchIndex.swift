@@ -82,25 +82,40 @@ public final class SearchIndex: Sendable {
   }
 
   public func search(_ query: String) throws -> [ThoughtID] {
-    guard let pattern = Self.pattern(for: query) else { return [] }
-    let ids = try Self.wrapped {
+    let query = SearchQuery(query)
+    guard !query.isEmpty else { return [] }
+    let folder = folder.withLock { $0 }
+    let pattern = query.pattern
+    let rows = try Self.wrapped {
       try pool.read {
-        try String.fetchAll(
+        try Row.fetchAll(
           $0,
           sql: """
-            SELECT thoughts.id FROM thoughts_fts
-            JOIN thoughts ON thoughts.seq = thoughts_fts.rowid
-            WHERE thoughts_fts MATCH ? AND thoughts.malformed = 0 AND thoughts.demotion IS NULL
+            SELECT thoughts.id, thoughts.file, thoughts.modified, thoughts.size, thoughts.entry
+            FROM thoughts
+            \(pattern == nil ? "" : "JOIN thoughts_fts ON thoughts.seq = thoughts_fts.rowid")
+            WHERE thoughts.malformed = 0 AND thoughts.demotion IS NULL
+            \(pattern == nil ? "" : "AND thoughts_fts MATCH ?")
             ORDER BY thoughts.created, thoughts.file
             """,
-          arguments: [pattern])
+          arguments: pattern.map { [$0] } ?? [])
       }
     }
-    return ids.compactMap { ThoughtID(rawValue: $0) }
+    return rows.compactMap { row -> ThoughtID? in
+      if query.filters.isEmpty { return ThoughtID(rawValue: row["id"]) }
+      let url = folder.appendingPathComponent(row["file"] as String)
+      let version = FileVersion(
+        modified: Date(timeIntervalSinceReferenceDate: row["modified"]), size: row["size"])
+      guard
+        case .thought(let thought) = StoredEntry.decode(row["entry"], file: url, version: version),
+        query.filters.match(thought)
+      else { return nil }
+      return thought.id
+    }
   }
 
   public func imageTextExcerpts(for ids: [ThoughtID], query: String) throws -> [ThoughtID: String] {
-    guard !ids.isEmpty, let pattern = Self.pattern(for: query) else { return [:] }
+    guard !ids.isEmpty, let pattern = SearchQuery(query).pattern else { return [:] }
     let wanted = Set(ids.map(\.rawValue))
     let rows = try Self.wrapped {
       try pool.read {
@@ -126,16 +141,6 @@ public final class SearchIndex: Sendable {
         .split(whereSeparator: \.isNewline).joined(separator: " ")
     }
     return found
-  }
-
-  private static func pattern(for query: String) -> String? {
-    let words = query.split(whereSeparator: \.isWhitespace)
-      .filter { $0.contains { $0.isLetter || $0.isNumber } }
-    guard !words.isEmpty else { return nil }
-    return
-      words
-      .map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"*" }
-      .joined(separator: " AND ")
   }
 
   public func close() throws {
