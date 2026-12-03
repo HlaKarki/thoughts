@@ -23,6 +23,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Fixed
 
 - The panel checks for changes each time it opens, so it no longer misses a thought the command line or an agent already indexed.
+- After you delete a thought, the highlight stays where it was instead of jumping down a row.
 
 ## 1.1.0 (2026-11-27)
 

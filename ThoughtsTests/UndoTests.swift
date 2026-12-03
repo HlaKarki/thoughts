@@ -27,6 +27,23 @@ struct UndoTests {
     try rig.fixture.store.entries().compactMap(\.thought)
   }
 
+  @Test func deletingKeepsTheHighlightInTheSameSpotOfTheBottomAlignedList() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let oldest = try rig.fixture.addText("oldest", daysAgo: 4)
+    let middle = try rig.fixture.addText("middle", daysAgo: 3)
+    let newest = try rig.fixture.addText("newest", daysAgo: 2)
+    try rig.fixture.reload()
+    model.select(middle.file.lastPathComponent, extend: false)
+    rig.actions.perform(.delete)
+    await rig.actions.pending?.value
+    #expect(model.selection == [oldest.file.lastPathComponent])
+
+    rig.actions.perform(.delete)
+    await rig.actions.pending?.value
+    #expect(model.selection == [newest.file.lastPathComponent])
+  }
+
   @Test func deleteThenUndoThenRedoMovesBothFilesOfAScreenshotBackAndForth() async throws {
     let rig = try Self.rig()
     let model = rig.fixture.model
@@ -57,7 +74,7 @@ struct UndoTests {
     #expect(!FileManager.default.fileExists(atPath: image.path))
     try rig.fixture.reload()
     #expect(Self.names(rig) == [older, newer].map { $0.file.lastPathComponent })
-    #expect(model.selection == [newer.file.lastPathComponent])
+    #expect(model.selection == [older.file.lastPathComponent])
 
     rig.actions.undoManager.undo()
     try rig.fixture.reload()

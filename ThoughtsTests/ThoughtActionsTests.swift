@@ -166,13 +166,13 @@ struct ThoughtActionsTests {
 
   @Test func deleteTrashesTheFilesAndSelectsTheNeighbor() async throws {
     let rig = try Self.rig()
-    try rig.fixture.addText("older", daysAgo: 4)
+    let older = try rig.fixture.addText("older", daysAgo: 4)
     let shot = try rig.fixture.addScreenshot(note: "middle", daysAgo: 3)
-    let newer = try rig.fixture.addText("newer", daysAgo: 2)
+    try rig.fixture.addText("newer", daysAgo: 2)
     try rig.fixture.reload()
     rig.fixture.model.select(shot.file.lastPathComponent, extend: false)
     rig.actions.perform(.delete)
-    #expect(rig.fixture.model.selection == [newer.file.lastPathComponent])
+    #expect(rig.fixture.model.selection == [older.file.lastPathComponent])
     await rig.actions.pending?.value
     let trashed = Set(rig.trashed.all.map(\.lastPathComponent))
     let image = try #require(rig.fixture.store.imageURL(of: shot)).lastPathComponent

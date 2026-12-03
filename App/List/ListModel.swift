@@ -282,8 +282,8 @@ final class ListModel {
     guard let first = all.firstIndex(where: names.contains),
       let last = all.lastIndex(where: names.contains)
     else { return nil }
-    if let after = all[(last + 1)...].first(where: { !names.contains($0) }) { return after }
-    return all[..<first].last(where: { !names.contains($0) })
+    if let before = all[..<first].last(where: { !names.contains($0) }) { return before }
+    return all[(last + 1)...].first(where: { !names.contains($0) })
   }
 
   func start() {
