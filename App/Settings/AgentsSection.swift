@@ -13,10 +13,20 @@ struct AgentsSection: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
       RowDivider()
-      CommandLineRow(model: model)
-      ForEach(model.setups, id: \.agent) { setup in
-        RowDivider()
-        AgentRow(model: model, setup: setup)
+      if model.isTranslocated {
+        Text("Move Thoughts to your Applications folder and open it again to connect an agent.")
+          .font(.system(size: 12))
+          .lineSpacing(2)
+          .foregroundStyle(Color.helpGray)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 12)
+      } else {
+        CommandLineRow(model: model)
+        ForEach(model.setups, id: \.agent) { setup in
+          RowDivider()
+          AgentRow(model: model, setup: setup)
+        }
       }
     }
   }

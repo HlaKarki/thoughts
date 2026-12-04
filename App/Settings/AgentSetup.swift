@@ -43,6 +43,10 @@ struct AgentSetup: Equatable, Sendable {
     ]
   }
 
+  static func isTranslocated(_ bundle: URL) -> Bool {
+    bundle.pathComponents.contains("AppTranslocation")
+  }
+
   static func quoted(_ text: String) -> String {
     "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
   }
