@@ -186,6 +186,8 @@ You can edit the files in any editor, and the panel picks up the change. Thought
 
 ## Command line and MCP
 
+In Settings, the Agents section connects Claude Code, Codex, Cursor or VS Code in one step, and can put the `thoughts` command in Terminal. The manual setup is below for anyone who wants it.
+
 The `thoughts` tool reads and writes the same folder as the app.
 
 | Command | What it does |

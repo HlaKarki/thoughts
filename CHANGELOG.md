@@ -6,6 +6,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ### Added
 
+- Settings has an Agents section that connects Claude Code, Codex, Cursor or VS Code to Thoughts in one step, and can put the `thoughts` command in Terminal.
 - Open Thoughts Folder in the ⋯ menu and the menu bar menu shows your thoughts folder in Finder.
 - Search understands quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name`, in the panel, the command line and MCP.
 - Agents can edit a thought, move one to the Trash and clear done thoughts. The command line has `edit`, `delete` and `clear-done`.
