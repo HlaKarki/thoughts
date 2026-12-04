@@ -28,6 +28,7 @@ final class SettingsModel {
   @ObservationIgnored private let pasteboard: PasteboardWriter
   @ObservationIgnored private let adminShell: AdminShell
   @ObservationIgnored private let helper: URL
+  let isTranslocated: Bool
   @ObservationIgnored private let serverName: String
   @ObservationIgnored private let searchFolders: [URL]
   @ObservationIgnored private var copyGeneration = 0
@@ -42,6 +43,7 @@ final class SettingsModel {
     storage: StorageMover,
     pasteboard: PasteboardWriter,
     adminShell: AdminShell = .live,
+    bundle: URL = Bundle.main.bundleURL,
     helper: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/thoughts"),
     serverName: String = AgentSetup.serverName(bundleIdentifier: Bundle.main.bundleIdentifier),
     searchFolders: [URL] = CommandLineLink.searchFolders,
@@ -56,6 +58,7 @@ final class SettingsModel {
     self.pasteboard = pasteboard
     self.adminShell = adminShell
     self.helper = helper
+    isTranslocated = AgentSetup.isTranslocated(bundle)
     self.serverName = serverName
     self.searchFolders = searchFolders
     self.home = home
@@ -84,6 +87,8 @@ final class SettingsModel {
     clipboardAccess = services.pasteboardAccess()
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
+    commandLineError = nil
+    openFailed = nil
     readOpenable()
     readStorage()
   }
@@ -96,7 +101,9 @@ final class SettingsModel {
       })
   }
 
-  var setups: [AgentSetup] { AgentSetup.setups(helper: helper, serverName: serverName) }
+  var setups: [AgentSetup] {
+    isTranslocated ? [] : AgentSetup.setups(helper: helper, serverName: serverName)
+  }
 
   func copySetup(_ setup: AgentSetup) {
     guard case .copy(let text) = setup.action else { return }
@@ -124,6 +131,7 @@ final class SettingsModel {
       try await CommandLineLink.install(helper: helper, commandName: serverName, shell: adminShell)
       commandLineError = nil
     } catch is AdminShell.Cancelled {
+      commandLineError = nil
     } catch let failure as AdminShell.Failed {
       commandLineError = failure.message
     } catch {
