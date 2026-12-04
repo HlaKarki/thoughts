@@ -87,21 +87,17 @@ public struct ThoughtStore: Sendable {
       if case .thought(let thought) = entry { return thought }
       return nil
     }
-    if let exact = thoughts.first(where: { $0.id.rawValue == idOrPrefix }) {
-      return exact
-    }
-    let matches =
-      idOrPrefix.count >= 4 ? thoughts.filter { $0.id.rawValue.hasPrefix(idOrPrefix) } : []
-    switch matches.count {
-    case 0: throw ThoughtsError.notFound(idOrPrefix)
-    case 1: return matches[0]
-    default: throw ThoughtsError.ambiguous(idOrPrefix, matches.map(\.id))
-    }
+    return try ThoughtLookup.match(idOrPrefix, in: thoughts)
   }
 
   public func setText(_ text: String, of id: ThoughtID, expected: FileVersion) throws -> Thought {
-    var thought = try require(id, missing: .deletedOnDisk(id))
+    let thought = try require(id, missing: .deletedOnDisk(id))
     guard thought.version == expected else { throw ThoughtsError.changedOnDisk(id) }
+    return try setText(text, of: thought)
+  }
+
+  public func setText(_ text: String, of thought: Thought) throws -> Thought {
+    var thought = thought
     switch thought.content {
     case .text:
       thought.content = .text(text)
@@ -112,7 +108,11 @@ public struct ThoughtStore: Sendable {
   }
 
   public func setDone(_ done: Bool, for id: ThoughtID, at date: Date) throws -> Thought {
-    var thought = try require(id, missing: .notFound(id.rawValue))
+    try setDone(done, for: try require(id, missing: .notFound(id.rawValue)), at: date)
+  }
+
+  public func setDone(_ done: Bool, for thought: Thought, at date: Date) throws -> Thought {
+    var thought = thought
     thought.done = done ? date : nil
     if !done { thought.cleared = false }
     return try rewrite(thought)
@@ -150,6 +150,13 @@ public struct ThoughtStore: Sendable {
         moved.append(try trashed(image))
       }
     }
+  }
+
+  public func delete(_ thought: Thought) throws -> [TrashedFile] {
+    let image = ownImageURL(of: thought).flatMap {
+      FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+    }
+    return try trashFiles([thought.file] + [image].compactMap { $0 })
   }
 
   public func trashFiles(_ originals: [URL]) throws -> [TrashedFile] {

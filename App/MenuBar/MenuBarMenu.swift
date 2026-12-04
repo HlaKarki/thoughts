@@ -84,6 +84,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
     menu.addItem(.separator())
     if let update = shared.updateAvailable { menu.addItem(item(for: update)) }
     menu.addItem(item(for: shared.settings))
+    menu.addItem(item(for: shared.openFolder))
     menu.addItem(item(for: shared.checkForUpdates))
     menu.addItem(.separator())
     menu.addItem(item(for: shared.quit))

@@ -6,7 +6,7 @@
 
 <p align="center">
   Thoughts is a quiet place for what you find while you work.<br>
-  Press ⌥N in any app to open the panel, or select text and press Shift twice to save it.
+  A scratchpad one key away on your Mac. Press ⌥N to catch a thought before it slips away, or select text and press Shift twice to keep it.
 </p>
 
 <p align="center">
@@ -186,21 +186,26 @@ You can edit the files in any editor, and the panel picks up the change. Thought
 
 ## Command line and MCP
 
+In Settings, the Agents section connects Claude Code, Codex, Cursor or VS Code in one step, and can put the `thoughts` command in Terminal. The manual setup is below for anyone who wants it.
+
 The `thoughts` tool reads and writes the same folder as the app.
 
 | Command | What it does |
 | --- | --- |
 | `thoughts list` | List thoughts, open ones by default. Add `--done` or `--all` to see more. |
-| `thoughts add <text>` | Add a thought from text. `--image <file>` adds a screenshot thought, with `--note <text>`. With no text, it reads text piped to it. |
+| `thoughts add <text>` | Add a thought from text. `--image <file>` adds a screenshot thought, with `--note <text>`. `--url` and `--title` record the page it came from. With no text, it reads text piped to it. |
 | `thoughts show <id>` | Show one thought. |
 | `thoughts path <id>` | Print the file path of a thought, or of its image. |
+| `thoughts edit <id> --text <text>` | Replace the text of a thought, or the note of a screenshot. Without `--text`, it reads text piped to it. |
 | `thoughts done <id>` | Mark a thought done. `--undo` opens it again. |
-| `thoughts search <words>` | Search thoughts, including text in screenshots. |
+| `thoughts clear-done` | Clear done thoughts from the list. Their files stay. |
+| `thoughts delete <id>` | Move a thought and its image to the Trash. It needs the whole ID. |
+| `thoughts search <words>` | Search thoughts, including text in screenshots. Quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name` work here too. |
 | `thoughts mcp` | Serve thoughts over MCP on standard input and output. |
 
-An ID can be the first 4 or more characters of one. Add `--json` to `list`, `add`, `show`, `done` or `search` for JSON output. Set `THOUGHTS_DIR` to use another folder.
+Except for `delete`, an ID can be the first 4 or more characters of one. `list` and `search` take `--limit`, `--since` and `--before`. Add `--json` to `list`, `add`, `show`, `edit`, `done` or `search` for JSON output. Set `THOUGHTS_DIR` to use another folder.
 
-`thoughts mcp` gives an MCP client six tools: `list_thoughts`, `add_thought`, `show_thought`, `thought_path`, `mark_done` and `search_thoughts`. Thoughts added through MCP record the client's name as their source. To add it to an MCP client that reads an `mcpServers` config:
+`thoughts mcp` gives an MCP client nine tools: `list_thoughts`, `add_thought`, `show_thought`, `thought_path`, `edit_thought`, `mark_done`, `clear_done`, `delete_thought` and `search_thoughts`. An agent sees screenshots as images with their text. A deleted thought goes to the Trash. Open thoughts are also MCP resources, and a client can hear when they change. Thoughts added through MCP record the client's name as their source. To add it to an MCP client that reads an `mcpServers` config:
 
 ```json
 {
@@ -212,6 +217,8 @@ An ID can be the first 4 or more characters of one. Add `--json` to `list`, `add
   }
 }
 ```
+
+Some clients connect by address instead. For those, run `thoughts mcp --http` and leave it running. It serves `http://127.0.0.1:7391/mcp`, which only this Mac can reach, and `--port` picks another port. Every request needs the header `Authorization: Bearer <token>`, with the token that `thoughts mcp --show-token` prints. It stops when you stop the command, and the app never starts it.
 
 ## Building from source
 

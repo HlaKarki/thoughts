@@ -2,6 +2,26 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## 1.2.0 (2026-12-04)
+
+### Added
+
+- Settings has an Agents section that connects Claude Code, Codex, Cursor or VS Code to Thoughts in one step, and can put the `thoughts` command in Terminal.
+- Open Thoughts Folder in the ⋯ menu and the menu bar menu shows your thoughts folder in Finder.
+- Search understands quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name`, in the panel, the command line and MCP.
+- Agents can edit a thought, move one to the Trash and clear done thoughts. The command line has `edit`, `delete` and `clear-done`.
+- Agents can see a screenshot and read its text, and can add an image without a file on disk.
+- MCP clients can list your open thoughts as resources, and hear when they change.
+- `thoughts mcp --http` serves MCP clients on this Mac that connect by address. It is off unless you start it, and every request needs the token that `thoughts mcp --show-token` prints.
+- `thoughts add` takes `--url` and `--title`. `thoughts list` and `thoughts search` take `--limit`, `--since` and `--before`.
+
+### Changed
+
+- The MCP list and search tools return a page at a time, newest first, with a total. They returned every thought at once before.
+- Search through MCP answers within about 5 seconds and says how many screenshots it is still reading.
+- MCP tools say which argument is wrong and refuse ones they don't know.
+- Finding a thought by its ID no longer reads every file.
+
 ## 1.1.1 (2026-12-04)
 
 ### Fixed

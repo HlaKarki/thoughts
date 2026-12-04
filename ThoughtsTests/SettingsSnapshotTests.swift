@@ -129,12 +129,43 @@ struct SettingsSnapshotTests {
         "settings-panel",
         AnyView(SettingsGroup(title: "Panel") { PanelSettings(model: model) }), 140
       ),
+      (
+        "settings-agents",
+        AnyView(SettingsGroup(title: "Agents") { AgentsSection(model: model) }), 340
+      ),
     ]
     for (name, view, height) in sections {
       try Self.check(
         view.frame(width: width, alignment: .topLeading).padding(11),
         size: CGSize(width: width + 22, height: height), appearance: appearance, name: name)
     }
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func agentsStates(_ appearance: NSAppearance.Name) throws {
+    let system = FakeSystem()
+    system.handles = false
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences())
+    model.copySetup(try #require(model.setups.first))
+    try Self.check(
+      SettingsGroup(title: "Agents") { AgentsSection(model: model) }
+        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
+      size: CGSize(width: SettingsView.size.width - 22 + 22, height: 340), appearance: appearance,
+      name: "settings-agents-not-installed")
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func agentsTranslocated(_ appearance: NSAppearance.Name) throws {
+    let moved = URL(
+      fileURLWithPath: "/private/var/folders/ab/cd/T/AppTranslocation/1234-5678/d/Thoughts.app")
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences(), bundle: moved)
+    try Self.check(
+      SettingsGroup(title: "Agents") { AgentsSection(model: model) }
+        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
+      size: CGSize(width: SettingsView.size.width, height: 160), appearance: appearance,
+      name: "settings-agents-translocated")
   }
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])

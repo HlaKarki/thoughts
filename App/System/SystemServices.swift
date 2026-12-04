@@ -9,7 +9,8 @@ struct SystemServices: Sendable {
 
   var accessibilityTrusted: @MainActor () -> Bool
   var requestAccessibility: @MainActor () -> Void
-  var open: @MainActor (URL) -> Void
+  var open: @MainActor (URL) -> Bool
+  var appHandles: @MainActor (URL) -> Bool
   var reveal: @MainActor (URL) -> Void
   var pasteboardAccess: @MainActor () -> NSPasteboard.AccessBehavior
   var chooseFolder: @MainActor (_ message: String, _ start: URL?) async -> URL?
@@ -29,6 +30,7 @@ struct SystemServices: Sendable {
       _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     },
     open: { NSWorkspace.shared.open($0) },
+    appHandles: { NSWorkspace.shared.urlForApplication(toOpen: $0) != nil },
     reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
     pasteboardAccess: { NSPasteboard.general.accessBehavior },
     chooseFolder: { message, start in

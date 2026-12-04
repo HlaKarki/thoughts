@@ -9,40 +9,76 @@ struct AddCommand: EnvironmentCommand {
   @Argument(help: "The text of the thought.") var text: [String] = []
   @Option(help: "Add an image file as a screenshot thought.") var image: String?
   @Option(help: "A note for the image.") var note: String?
+  @Option(help: "The web page the thought came from.") var url: String?
+  @Option(help: "The title of that page.") var title: String?
   @Flag(help: "Print JSON.") var json = false
 
   func execute(in environment: CommandEnvironment) async throws {
+    let input = AddInput(
+      text: text.isEmpty ? nil : text.joined(separator: " "), imagePath: image, note: note,
+      url: url, title: title)
     let (thought, store) = try Self.add(
-      text: text.isEmpty ? nil : text.joined(separator: " "), image: image, note: note,
-      source: Source(app: "thoughts CLI"), in: environment)
+      input, names: .commandLine, app: "thoughts CLI", in: environment)
     environment.out(
       json ? try Output.json(ThoughtRecord(thought, store: store)) : thought.id.rawValue)
   }
 
   static func add(
-    text: String?, image: String?, note: String?, source: Source, in environment: CommandEnvironment
+    _ input: AddInput, names: AddInput.Names, app: String, in environment: CommandEnvironment
   ) throws -> (Thought, ThoughtStore) {
+    let source = Source(
+      app: app, url: try input.page(named: names.url),
+      title: input.title.flatMap { $0.isEmpty ? nil : $0 })
+    let given = [input.text, input.imagePath, input.imageData].compactMap { $0 }
+    guard given.count <= 1 else { throw ValidationError("Pass only one of \(names.contents)") }
     var new: NewThought
-    if let image {
-      guard text == nil else {
-        throw ValidationError("Pass text or --image, not both")
+    if let path = input.imagePath {
+      new = NewThought.fromFile(URL(fileURLWithPath: path), source: source, created: Date())
+      guard case .image(let image, _) = new.content else {
+        throw ValidationError("\(path) is not an image")
       }
-      let url = URL(fileURLWithPath: image)
-      new = NewThought.fromFile(url, source: source, created: Date())
-      guard case .image(let input, _) = new.content else {
-        throw ValidationError("\(image) is not an image")
-      }
-      new.content = .image(input, note: note ?? "")
+      new.content = .image(image, note: input.note ?? "")
+    } else if let data = input.imageData {
+      let image = try ImageData.decode(data, named: names.imageData)
+      new = NewThought(content: .image(image, note: input.note ?? ""), source: source)
     } else {
-      guard note == nil else { throw ValidationError("--note needs --image") }
-      let body = try text ?? environment.stdin() ?? ""
+      guard input.note == nil else { throw ValidationError("\(names.note) needs an image") }
+      let body = try input.text ?? environment.stdin() ?? ""
       let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !trimmed.isEmpty else {
-        throw ValidationError("Pass text or --image, or pipe text in")
-      }
+      guard !trimmed.isEmpty else { throw ValidationError("Pass \(names.contents)") }
       new = NewThought(content: .text(trimmed), source: source)
     }
     let store = ThoughtStore(folder: try environment.location.resolve())
     return (try store.add(new), store)
+  }
+}
+
+struct AddInput {
+  struct Names {
+    let contents: String
+    let imageData: String
+    let note: String
+    let url: String
+
+    static let commandLine = Names(
+      contents: "text, --image or piped text", imageData: "", note: "--note", url: "--url")
+    static let tool = Names(
+      contents: "text, image_path or image_data", imageData: "image_data", note: "note",
+      url: "url")
+  }
+
+  var text: String?
+  var imagePath: String?
+  var imageData: String?
+  var note: String?
+  var url: String?
+  var title: String?
+
+  func page(named name: String) throws -> URL? {
+    guard let url else { return nil }
+    guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(),
+      ["http", "https"].contains(scheme), parsed.host?.isEmpty == false
+    else { throw ValidationError("\(name) must be an http or https link") }
+    return parsed
   }
 }

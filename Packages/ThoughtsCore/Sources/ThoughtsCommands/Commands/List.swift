@@ -8,6 +8,7 @@ struct ListCommand: EnvironmentCommand {
   @Flag(help: "Show thoughts that are not done.") var open = false
   @Flag(help: "Show thoughts that are done.") var done = false
   @Flag(help: "Show every thought.") var all = false
+  @OptionGroup var paging: PageOptions
   @Flag(help: "Print JSON.") var json = false
 
   func validate() throws {
@@ -17,8 +18,9 @@ struct ListCommand: EnvironmentCommand {
   }
 
   func execute(in environment: CommandEnvironment) async throws {
-    let (thoughts, store) = try Self.thoughts(
-      state: all ? .all : done ? .done : .open, in: environment)
+    let (page, store) = try Self.thoughts(
+      state: all ? .all : done ? .done : .open, request: try paging.request(), in: environment)
+    let thoughts = page.thoughts.reversed()
     if json {
       environment.out(try Output.json(thoughts.map { ThoughtRecord($0, store: store) }))
     } else {
@@ -27,20 +29,19 @@ struct ListCommand: EnvironmentCommand {
   }
 
   static func thoughts(
-    state: ListState, in environment: CommandEnvironment
-  ) throws -> ([Thought], ThoughtStore) {
+    state: ListState, request: PageRequest, in environment: CommandEnvironment
+  ) throws -> (page: ThoughtPage, store: ThoughtStore) {
     let (store, index, sync) = try environment.open()
     _ = try sync.reconcile(nil)
-    let thoughts = try index.entries(includeCleared: state == .all).compactMap {
-      entry -> Thought? in
-      guard case .thought(let thought) = entry else { return nil }
+    let entries = try index.entries(includeCleared: state == .all)
+    let page = try ThoughtPage(entries, request: request) { thought in
       switch state {
-      case .all: return thought
-      case .done: return thought.done == nil ? nil : thought
-      case .open: return thought.done == nil ? thought : nil
+      case .all: true
+      case .done: thought.done != nil
+      case .open: thought.done == nil
       }
     }
-    return (thoughts, store)
+    return (page, store)
   }
 }
 

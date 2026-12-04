@@ -22,6 +22,7 @@ struct SharedMenuItem {
   enum ID: String, CaseIterable {
     case updateAvailable
     case settings
+    case openFolder
     case checkForUpdates
     case quit
   }
@@ -37,6 +38,7 @@ struct SharedMenuItem {
 final class SharedMenuItems {
   let updates: UpdateMenuItem
   private let onOpenSettings: (@MainActor () -> Void)?
+  private let onOpenFolder: (@MainActor () -> Void)?
   private let onCheckForUpdates: (@MainActor () -> Void)?
   private let onQuit: @MainActor () -> Void
 
@@ -44,11 +46,13 @@ final class SharedMenuItems {
     updates: UpdateMenuItem,
     openSettings: (@MainActor () -> Void)?,
     checkForUpdates: (@MainActor () -> Void)?,
+    openFolder: (@MainActor () -> Void)? = nil,
     quit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
   ) {
     self.updates = updates
     onOpenSettings = openSettings
     onCheckForUpdates = checkForUpdates
+    onOpenFolder = openFolder
     onQuit = quit
   }
 
@@ -59,6 +63,7 @@ final class SharedMenuItems {
   }
 
   var settings: SharedMenuItem { item(.settings) }
+  var openFolder: SharedMenuItem { item(.openFolder) }
   var checkForUpdates: SharedMenuItem { item(.checkForUpdates) }
   var quit: SharedMenuItem { item(.quit) }
 
@@ -76,6 +81,11 @@ final class SharedMenuItems {
         key: MenuKey(character: ",", modifiers: .command),
         isEnabled: onOpenSettings != nil,
         perform: { [onOpenSettings] in onOpenSettings?() })
+    case .openFolder:
+      SharedMenuItem(
+        id: id, title: String(localized: "Open Thoughts Folder"), key: nil,
+        isEnabled: onOpenFolder != nil,
+        perform: { [onOpenFolder] in onOpenFolder?() })
     case .checkForUpdates:
       SharedMenuItem(
         id: id, title: String(localized: "Check for updates…"), key: nil,

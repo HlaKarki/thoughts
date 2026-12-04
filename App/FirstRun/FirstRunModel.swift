@@ -96,7 +96,7 @@ final class FirstRunModel {
   func openAccessibility() {
     if accessibilityRequested {
       hooks.openedSystemSettings()
-      services.open(SystemServices.accessibilityPane)
+      _ = services.open(SystemServices.accessibilityPane)
     } else {
       accessibilityRequested = true
       hooks.askedForAccessibility()

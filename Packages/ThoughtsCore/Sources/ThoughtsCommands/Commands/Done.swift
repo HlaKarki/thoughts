@@ -19,10 +19,10 @@ struct DoneCommand: EnvironmentCommand {
   static func mark(
     matching id: String, done: Bool, in environment: CommandEnvironment
   ) throws -> (Thought, ThoughtStore) {
-    let store = ThoughtStore(folder: try environment.location.resolve())
-    var thought = try store.thought(matching: id)
+    let (lookup, store, _) = try environment.lookup()
+    var thought = try lookup.find(id)
     if (thought.done != nil) != done {
-      thought = try store.setDone(done, for: thought.id, at: Date())
+      thought = try store.setDone(done, for: thought, at: Date())
     }
     return (thought, store)
   }

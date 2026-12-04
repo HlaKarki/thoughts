@@ -33,13 +33,15 @@ struct MenuBarMenuTests {
       let log = log
       var openSettings: (@MainActor () -> Void)?
       var checkForUpdates: (@MainActor () -> Void)?
+      var openFolder: (@MainActor () -> Void)?
       if wired {
         openSettings = { log.events.append("settings") }
         checkForUpdates = { log.events.append("updates") }
+        openFolder = { log.events.append("folder") }
       }
       shared = SharedMenuItems(
         updates: updates, openSettings: openSettings, checkForUpdates: checkForUpdates,
-        quit: { log.events.append("quit") })
+        openFolder: openFolder, quit: { log.events.append("quit") })
       menuBar = MenuBarMenu(
         shared: shared, summon: name, setSummonEnabled: { log.summon.append(($0, $1)) },
         afterTracking: { [queue] work in queue.work.append(work) })
@@ -76,18 +78,19 @@ struct MenuBarMenuTests {
     let rig = Rig()
     #expect(
       Self.layout(rig.menuBar.menu) == [
-        "Show Thoughts", "-", "Settings…", "Check for updates…", "-", "Quit Thoughts",
+        "Show Thoughts", "-", "Settings…", "Open Thoughts Folder", "Check for updates…", "-",
+        "Quit Thoughts",
       ])
     rig.updates.updateWillShow(handledBySparkle: false)
     rig.menuBar.menuNeedsUpdate(rig.menuBar.menu)
     #expect(
       Self.layout(rig.menuBar.menu) == [
-        "Show Thoughts", "-", "Update available", "Settings…", "Check for updates…", "-",
-        "Quit Thoughts",
+        "Show Thoughts", "-", "Update available", "Settings…", "Open Thoughts Folder",
+        "Check for updates…", "-", "Quit Thoughts",
       ])
     rig.updates.sessionWillFinish()
     rig.menuBar.menuNeedsUpdate(rig.menuBar.menu)
-    #expect(rig.menuBar.menu.items.count == 6)
+    #expect(rig.menuBar.menu.items.count == 7)
   }
 
   @Test func thePanelOnlyItemsStayOutOfTheMenuBarMenu() {
@@ -101,10 +104,10 @@ struct MenuBarMenuTests {
     rig.updates.updateWillShow(handledBySparkle: false)
     rig.menuBar.menuNeedsUpdate(rig.menuBar.menu)
     let menu = rig.menuBar.menu
-    for index in [0, 2, 3, 4, 6] { menu.performActionForItem(at: index) }
-    #expect(rig.log.events == ["updates", "settings", "updates", "quit"])
+    for index in [0, 2, 3, 4, 5, 7] { menu.performActionForItem(at: index) }
+    #expect(rig.log.events == ["updates", "settings", "folder", "updates", "quit"])
     rig.runQueued()
-    #expect(rig.log.events == ["updates", "settings", "updates", "quit", "show"])
+    #expect(rig.log.events == ["updates", "settings", "folder", "updates", "quit", "show"])
   }
 
   @Test func theTitlesAndEnabledStateComeFromTheSharedDefinitionForBothMenus() throws {
@@ -244,7 +247,7 @@ struct MenuBarMenuTests {
     #expect(close(pick: 2, before: true) == "closed:other")
     #expect(close(pick: 2, before: false) == "closed:other")
     #expect(close(pick: 3, before: false) == "closed:other")
-    #expect(close(pick: 5, before: true) == "closed:other")
+    #expect(close(pick: 6, before: true) == "closed:other")
     #expect(close(pick: nil, before: false) == "closed:none")
   }
 

@@ -10,6 +10,8 @@ final class FakeSystem {
   var staleAnswer: Bool?
   var access: NSPasteboard.AccessBehavior = .alwaysAllow
   var picks: [URL?] = []
+  var opens = true
+  var handles = true
   private(set) var requested = 0
   private(set) var opened: [URL] = []
   private(set) var revealed: [URL] = []
@@ -21,7 +23,11 @@ final class FakeSystem {
     SystemServices(
       accessibilityTrusted: { self.staleAnswer ?? self.trusted },
       requestAccessibility: { self.requested += 1 },
-      open: { self.opened.append($0) },
+      open: {
+        self.opened.append($0)
+        return self.opens
+      },
+      appHandles: { _ in self.handles },
       reveal: { self.revealed.append($0) },
       pasteboardAccess: { self.access },
       chooseFolder: { _, _ in self.picks.isEmpty ? nil : self.picks.removeFirst() },
@@ -128,6 +134,8 @@ final class FakeLogin {
 
 enum SettingsFixtures {
   static let home = URL(fileURLWithPath: "/example/home", isDirectory: true)
+  static let bundle = URL(fileURLWithPath: "/Applications/Thoughts.app")
+  static let helper = URL(fileURLWithPath: "/Applications/Thoughts.app/Contents/Helpers/thoughts")
 
   @MainActor
   static func preferences() throws -> Preferences {
@@ -169,10 +177,15 @@ enum SettingsFixtures {
   @MainActor
   static func settings(
     system: FakeSystem, preferences: Preferences, login: FakeLogin = FakeLogin(),
-    mover: StorageMover = mover()
+    mover: StorageMover = mover(), pasteboard: PasteboardWriter? = nil,
+    adminShell: AdminShell = AdminShell { _ in }, bundle: URL = bundle, helper: URL = helper,
+    searchFolders: [URL] = [home.appendingPathComponent("bin", isDirectory: true)]
   ) throws -> SettingsModel {
     SettingsModel(
       preferences: preferences, services: system.services, login: login.control, storage: mover,
+      pasteboard: pasteboard ?? PasteboardWriter(pasteboard: Throwaway.pasteboard()),
+      adminShell: adminShell, bundle: bundle, helper: helper, serverName: "thoughts",
+      searchFolders: searchFolders,
       screenshots: try screenshots(), home: home)
   }
 }

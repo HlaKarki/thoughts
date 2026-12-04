@@ -6,11 +6,12 @@ public struct ThoughtRecord: Codable, Sendable, Equatable {
   public let done: Date?
   public let cleared: Bool
   public let kind: String
-  public let text: String?
-  public let note: String?
+  public var text: String?
+  public var note: String?
   public let image: String?
   public let file: String
   public let source: Source?
+  public let version: String
 
   public init(_ thought: Thought, store: ThoughtStore) {
     id = thought.id.rawValue
@@ -19,6 +20,7 @@ public struct ThoughtRecord: Codable, Sendable, Equatable {
     cleared = thought.cleared
     file = thought.file.path
     source = thought.source
+    version = thought.version.token
     switch thought.content {
     case .text(let value):
       kind = "text"

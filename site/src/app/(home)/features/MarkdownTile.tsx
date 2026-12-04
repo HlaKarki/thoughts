@@ -34,7 +34,7 @@ export function MarkdownTile() {
     <Tile label={tile.label}>
       <MiniWindow title={tile.fileName} xstyle={styles.window} titleXstyle={styles.fileName}>
         <div {...stylex.props(styles.file)}>
-          <span {...stylex.props(styles.text)}>{tile.frontMatter}</span>
+          <span {...stylex.props(styles.text, styles.frontMatter)}>{tile.frontMatter}</span>
           <span {...stylex.props(styles.text, styles.edited, loop.run, styles.loop, styles.resetting)}>
             <TypedText text={tile.typed} wrapWords xstyle={[loop.run, styles.loop, styles.typing]} />
             <span {...stylex.props(styles.caret)} />
@@ -88,6 +88,10 @@ const styles = stylex.create({
     fontSize: size.s11,
     lineHeight: leading.l16,
     whiteSpace: 'pre',
+  },
+  frontMatter: {
+    whiteSpace: { default: 'pre-wrap', [media.wide]: 'pre' },
+    overflowWrap: 'anywhere',
   },
   edited: {
     maxWidth: { default: 150, [media.wide]: 'none' },

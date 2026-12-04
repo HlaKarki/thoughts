@@ -6,26 +6,46 @@ struct SearchCommand: EnvironmentCommand {
     commandName: "search", abstract: "Search thoughts, including text in screenshots.")
 
   @Argument(help: "The words to look for.") var query: [String]
+  @OptionGroup var paging: PageOptions
   @Flag(help: "Print JSON.") var json = false
 
   func execute(in environment: CommandEnvironment) async throws {
-    let (found, store) = try Self.find(query.joined(separator: " "), in: environment)
+    let found = try await Self.find(
+      query.joined(separator: " "), request: try paging.request(), waiting: nil,
+      recognizer: BackgroundRecognizer(), in: environment)
+    let thoughts = found.page.thoughts.reversed()
     if json {
-      environment.out(try Output.json(found.map { ThoughtRecord($0, store: store) }))
+      environment.out(try Output.json(thoughts.map { ThoughtRecord($0, store: found.store) }))
     } else {
-      for thought in found { environment.out(Output.row(thought)) }
+      for thought in thoughts { environment.out(Output.row(thought)) }
     }
   }
 
+  struct Found {
+    let page: ThoughtPage
+    let excerpts: [ThoughtID: String]
+    let unreadImages: Int
+    let store: ThoughtStore
+  }
+
   static func find(
-    _ query: String, in environment: CommandEnvironment
-  ) throws -> ([Thought], ThoughtStore) {
-    let (store, index, sync) = try environment.open(recognizer: environment.recognizer)
-    _ = try sync.reconcile(nil)
-    var byID: [ThoughtID: Thought] = [:]
-    for case .thought(let thought) in try index.entries(includeCleared: true) {
-      byID[thought.id] = thought
+    _ query: String, request: PageRequest, waiting limit: Duration?,
+    recognizer: BackgroundRecognizer, in environment: CommandEnvironment
+  ) async throws -> Found {
+    guard !SearchQuery(query).isEmpty else {
+      throw ValidationError("The search needs a word, a quoted phrase or a filter like is:open")
     }
-    return (try index.search(query).compactMap { byID[$0] }, store)
+    let (store, index, sync) = try environment.open()
+    _ = try sync.reconcile(nil)
+    let unread = try await recognizer.wait(upTo: limit, in: environment)
+    let matches = Set(try index.search(query))
+    let page = try ThoughtPage(try index.entries(includeCleared: true), request: request) {
+      matches.contains($0.id)
+    }
+    return Found(
+      page: page,
+      excerpts: try index.imageTextExcerpts(for: page.thoughts.map(\.id), query: query),
+      unreadImages: unread,
+      store: store)
   }
 }

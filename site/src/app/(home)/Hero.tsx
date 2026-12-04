@@ -9,27 +9,28 @@ import { BrowserWindow } from './hero/BrowserWindow'
 import { HeroPanel } from './hero/HeroPanel'
 import { MenuBar } from './hero/MenuBar'
 
-const cropHeight = { default: 'calc(918px * var(--mini))', [media.wide]: '800px' }
-const sceneWidth = 1280
-const phoneGuess = 0.27
+const cropHeight = { default: 'auto', [media.wide]: '800px' }
+const phoneWidthGuess = 346
+const panelCropWidth = 392
+const onPanel = 'translate(calc(-888px * var(--panel-zoom)), calc(-528px * var(--panel-zoom))) scale(var(--panel-zoom))'
 
-function useMiniScale() {
+function usePanelZoom() {
   const frame = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(phoneGuess)
+  const [cropWidth, setCropWidth] = useState(phoneWidthGuess)
   useLayoutEffect(() => {
     const node = frame.current
     if (!node) return
-    const observer = new ResizeObserver(() => setScale(node.clientWidth / sceneWidth))
+    const observer = new ResizeObserver(() => setCropWidth(node.clientWidth))
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
-  return { frame, scale }
+  return { frame, zoom: { '--panel-zoom': cropWidth / panelCropWidth } as CSSProperties }
 }
 
 export function Hero() {
-  const { frame, scale } = useMiniScale()
+  const { frame, zoom } = usePanelZoom()
   return (
-    <section {...stylex.props(styles.hero)} style={{ '--mini': scale } as CSSProperties}>
+    <section {...stylex.props(styles.hero)} style={zoom}>
       <div ref={frame} role="img" aria-label={hero.label} {...stylex.props(styles.crop)}>
         <div aria-hidden {...stylex.props(styles.scene)}>
           <Grain />
@@ -60,6 +61,7 @@ const styles = stylex.create({
     position: 'relative',
     width: { default: 'calc(100% - 12px)', [media.wide]: `min(${width.scene}, 100% - 2 * ${space.gutter})` },
     height: cropHeight,
+    aspectRatio: { default: '20 / 21', [media.wide]: 'auto' },
     overflow: 'clip',
     borderRadius: { default: radius.r12, [media.wide]: radius.r16 },
     outlineWidth: { default: 6, [media.wide]: 0 },
@@ -74,10 +76,10 @@ const styles = stylex.create({
     left: { default: 0, [media.wide]: 'auto' },
     right: { default: 'auto', [media.wide]: 0 },
     width: width.scene,
-    height: { default: 918, [media.wide]: '100%' },
+    height: { default: 940, [media.wide]: '100%' },
     overflow: 'clip',
     backgroundImage: scene.wallpaper,
-    scale: { default: 'var(--mini)', [media.wide]: 'none' },
+    transform: { default: onPanel, [media.wide]: 'none' },
     transformOrigin: '0 0',
   },
   caption: {
