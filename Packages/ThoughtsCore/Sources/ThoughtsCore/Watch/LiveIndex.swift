@@ -91,6 +91,20 @@ public final class LiveIndex: @unchecked Sendable {
     }
   }
 
+  public func refresh() {
+    queue.async { [weak self] in
+      guard let self, let session = self.session, session.active else { return }
+      let changes = self.deliver(session) {
+        var changes = try session.rowsSync.reconcile(nil)
+        try self.reportUndelivered(in: session, into: &changes)
+        return changes
+      }
+      guard self.recognizer != nil, session.active, changes?.isEmpty == false else { return }
+      session.recognitionDue = true
+      self.recognize(session)
+    }
+  }
+
   public func stop() {
     cancelRunningPass()
     try? onQueue { self.end() }
@@ -200,6 +214,22 @@ public final class LiveIndex: @unchecked Sendable {
       session.onChange(result)
     }
     return changes
+  }
+
+  private func reportUndelivered(
+    in session: Session, into changes: inout IndexChanges
+  ) throws {
+    let states = try index.states()
+    for (name, state) in states
+    where !changes.touches(name.value) && session.delivered[name] != state {
+      changes.updated.append(name.value)
+    }
+    for name in session.delivered.keys
+    where states[name] == nil && !changes.removed.contains(name.value) {
+      changes.removed.append(name.value)
+    }
+    changes.updated.sort()
+    changes.removed.sort()
   }
 
   private func reportOutsideChanges(

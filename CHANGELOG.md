@@ -2,6 +2,13 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## 1.1.1 (2026-12-04)
+
+### Fixed
+
+- The panel checks for changes each time it opens, so it no longer misses a thought the command line or an agent already indexed.
+- After you delete a thought, the highlight stays where it was instead of jumping down a row.
+
 ## 1.1.0 (2026-11-27)
 
 ### Changed
