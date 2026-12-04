@@ -10,11 +10,7 @@ import { color, font, leading, media, radius, size } from '@/styles/tokens.style
 
 const panel = hero.panel
 
-type Props = {
-  readonly landingXstyle?: stylex.StyleXStyles
-}
-
-export function HeroPanel({ landingXstyle }: Props) {
+export function HeroPanel() {
   return (
     <GlassPanel scale="full" xstyle={styles.panel}>
       <div {...stylex.props(styles.header)}>
@@ -27,16 +23,13 @@ export function HeroPanel({ landingXstyle }: Props) {
         </span>
       </div>
       <ul {...stylex.props(styles.list)}>
-        {panel.rows.map((row, index) =>
+        {panel.rows.map((row) =>
           row.kind === 'text' ? (
             <ThoughtRow
               key={row.text}
               time={row.time}
               done={row.done}
-              xstyle={[
-                row.layout === 'wide' ? layout.wideFlex : row.layout === 'narrow' ? layout.narrowFlex : undefined,
-                index === panel.rows.length - 1 && landingXstyle,
-              ]}
+              xstyle={row.layout === 'wide' ? layout.wideFlex : row.layout === 'narrow' ? layout.narrowFlex : undefined}
             >
               {row.text}
             </ThoughtRow>
