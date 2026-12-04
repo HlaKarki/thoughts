@@ -35,7 +35,8 @@ export const mcp: Page = {
     {
       heading: 'Add Thoughts to your agent',
       blocks: [
-        { kind: 'text', text: ['In Claude Code, run:'] },
+        { kind: 'text', text: ['Settings has an Agents section that connects Claude Code, Codex, Cursor or VS Code in one step.'] },
+        { kind: 'text', text: ['To set it up yourself in Claude Code, run:'] },
         { kind: 'code', label: 'Terminal', code: `claude mcp add thoughts -- ${helper} mcp` },
         {
           kind: 'text',
