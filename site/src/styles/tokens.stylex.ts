@@ -5,6 +5,7 @@ const DARK = '@media (prefers-color-scheme: dark)'
 export const media = stylex.defineConsts({
   wide: '@media (min-width: 1100px)',
   motion: '@media (prefers-reduced-motion: no-preference)',
+  phoneMotion: '@media (prefers-reduced-motion: no-preference) and (max-width: 1099.98px)',
   pointer: '@media (hover: hover) and (pointer: fine)',
 })
 

@@ -4,38 +4,54 @@ import { AppIcon } from '@/components/AppIcon'
 import { Grain } from '@/components/Grain'
 import { SendToMac } from '@/components/SendToMac'
 import { hero } from '@/content/hero'
-import { color, font, leading, media, radius, scene, size, space, width } from '@/styles/tokens.stylex'
+import { useLoopPlayback } from '@/lib/playback'
+import { loop } from '@/styles/loop'
+import { color, font, leading, media, motion, radius, scene, size, space, width } from '@/styles/tokens.stylex'
 import { BrowserWindow } from './hero/BrowserWindow'
 import { HeroPanel } from './hero/HeroPanel'
 import { MenuBar } from './hero/MenuBar'
 
-const cropHeight = { default: 'calc(918px * var(--mini))', [media.wide]: '800px' }
-const sceneWidth = 1280
-const phoneGuess = 0.27
+const cropHeight = { default: 'auto', [media.wide]: '800px' }
+const phoneWidthGuess = 346
+const selectionWidth = 592
+const landedWidth = 392
+const onSelection =
+  'translate(calc(-164px * var(--selection-zoom)), calc(-128px * var(--selection-zoom))) scale(var(--selection-zoom))'
+const onLanded = 'translate(calc(-888px * var(--landed-zoom)), calc(-528px * var(--landed-zoom))) scale(var(--landed-zoom))'
 
-function useMiniScale() {
+function useCameraZoom() {
   const frame = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(phoneGuess)
+  const [cropWidth, setCropWidth] = useState(phoneWidthGuess)
   useLayoutEffect(() => {
     const node = frame.current
     if (!node) return
-    const observer = new ResizeObserver(() => setScale(node.clientWidth / sceneWidth))
+    const observer = new ResizeObserver(() => setCropWidth(node.clientWidth))
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
-  return { frame, scale }
+  const zoom = { '--selection-zoom': cropWidth / selectionWidth, '--landed-zoom': cropWidth / landedWidth }
+  return { frame, zoom: zoom as CSSProperties }
 }
 
+const camera = stylex.keyframes({
+  '0%, 26%': { transform: onSelection, opacity: 1, animationTimingFunction: motion.easeInOut },
+  '40%, 90%': { transform: onLanded, opacity: 1, animationTimingFunction: motion.easeIn },
+  '93%': { transform: onLanded, opacity: 0, animationTimingFunction: motion.atOnce },
+  '94%': { transform: onSelection, opacity: 0, animationTimingFunction: motion.easeOut },
+  '100%': { transform: onSelection, opacity: 1 },
+})
+
 export function Hero() {
-  const { frame, scale } = useMiniScale()
+  const { frame, zoom } = useCameraZoom()
+  const playing = useLoopPlayback(frame)
   return (
-    <section {...stylex.props(styles.hero)} style={{ '--mini': scale } as CSSProperties}>
-      <div ref={frame} role="img" aria-label={hero.label} {...stylex.props(styles.crop)}>
-        <div aria-hidden {...stylex.props(styles.scene)}>
+    <section {...stylex.props(styles.hero)} style={zoom}>
+      <div ref={frame} role="img" aria-label={hero.label} {...stylex.props(styles.crop, playing && loop.playing)}>
+        <div aria-hidden {...stylex.props(styles.scene, loop.run, styles.loop, styles.camera)}>
           <Grain />
           <MenuBar />
           <BrowserWindow />
-          <HeroPanel />
+          <HeroPanel landingXstyle={[loop.run, styles.loop, styles.landing]} />
         </div>
       </div>
       <p {...stylex.props(styles.caption)}>{hero.caption}</p>
@@ -44,6 +60,12 @@ export function Hero() {
     </section>
   )
 }
+
+const landing = stylex.keyframes({
+  '0%, 41%': { opacity: 0, translate: '0 6px', animationTimingFunction: motion.easeOut },
+  '47%, 93%': { opacity: 1, translate: '0 0', animationTimingFunction: motion.atOnce },
+  '94%, 100%': { opacity: 0, translate: '0 6px' },
+})
 
 const styles = stylex.create({
   hero: {
@@ -60,6 +82,7 @@ const styles = stylex.create({
     position: 'relative',
     width: { default: 'calc(100% - 12px)', [media.wide]: `min(${width.scene}, 100% - 2 * ${space.gutter})` },
     height: cropHeight,
+    aspectRatio: { default: '20 / 21', [media.wide]: 'auto' },
     overflow: 'clip',
     borderRadius: { default: radius.r12, [media.wide]: radius.r16 },
     outlineWidth: { default: 6, [media.wide]: 0 },
@@ -74,11 +97,20 @@ const styles = stylex.create({
     left: { default: 0, [media.wide]: 'auto' },
     right: { default: 'auto', [media.wide]: 0 },
     width: width.scene,
-    height: { default: 918, [media.wide]: '100%' },
+    height: { default: 940, [media.wide]: '100%' },
     overflow: 'clip',
     backgroundImage: scene.wallpaper,
-    scale: { default: 'var(--mini)', [media.wide]: 'none' },
+    transform: { default: onLanded, [media.wide]: 'none' },
     transformOrigin: '0 0',
+  },
+  loop: {
+    animationDuration: '9000ms',
+  },
+  camera: {
+    animationName: { default: null, [media.phoneMotion]: camera },
+  },
+  landing: {
+    animationName: { default: null, [media.phoneMotion]: landing },
   },
   caption: {
     display: { default: 'block', [media.wide]: 'none' },
