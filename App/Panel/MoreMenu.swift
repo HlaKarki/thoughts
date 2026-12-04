@@ -28,6 +28,7 @@ struct MoreMenu: View {
         .disabled(onClearDone == nil)
       Divider()
       SharedMenuButton(item: shared.settings)
+      SharedMenuButton(item: shared.openFolder)
       SharedMenuButton(item: shared.checkForUpdates)
       Divider()
       SharedMenuButton(item: shared.quit)

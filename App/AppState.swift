@@ -65,7 +65,16 @@ final class AppState {
     self.updater = updater
     let shared = SharedMenuItems(
       updates: updater.item, openSettings: { openSettings.fire() },
-      checkForUpdates: { updater.checkForUpdates() })
+      checkForUpdates: { updater.checkForUpdates() },
+      openFolder: { [list] in
+        do {
+          NSWorkspace.shared.open(try location.resolve())
+        } catch let error as ThoughtsError {
+          list.report(error)
+        } catch {
+          list.tell(error.localizedDescription)
+        }
+      })
     self.shared = shared
     let hosting = NSHostingView(
       rootView: PanelRootView(preferences: preferences, list: list, input: input, shared: shared))

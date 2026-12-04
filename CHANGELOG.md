@@ -6,6 +6,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ### Added
 
+- Open Thoughts Folder in the ⋯ menu and the menu bar menu shows your thoughts folder in Finder.
 - Search understands quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name`, in the panel, the command line and MCP.
 - Agents can edit a thought, move one to the Trash and clear done thoughts. The command line has `edit`, `delete` and `clear-done`.
 - Agents can see a screenshot and read its text, and can add an image without a file on disk.
