@@ -134,6 +134,7 @@ final class FakeLogin {
 
 enum SettingsFixtures {
   static let home = URL(fileURLWithPath: "/example/home", isDirectory: true)
+  static let bundle = URL(fileURLWithPath: "/Applications/Thoughts.app")
   static let helper = URL(fileURLWithPath: "/Applications/Thoughts.app/Contents/Helpers/thoughts")
 
   @MainActor
@@ -177,13 +178,13 @@ enum SettingsFixtures {
   static func settings(
     system: FakeSystem, preferences: Preferences, login: FakeLogin = FakeLogin(),
     mover: StorageMover = mover(), pasteboard: PasteboardWriter? = nil,
-    adminShell: AdminShell = AdminShell { _ in }, helper: URL = helper,
+    adminShell: AdminShell = AdminShell { _ in }, bundle: URL = bundle, helper: URL = helper,
     searchFolders: [URL] = [home.appendingPathComponent("bin", isDirectory: true)]
   ) throws -> SettingsModel {
     SettingsModel(
       preferences: preferences, services: system.services, login: login.control, storage: mover,
       pasteboard: pasteboard ?? PasteboardWriter(pasteboard: Throwaway.pasteboard()),
-      adminShell: adminShell, helper: helper, serverName: "thoughts",
+      adminShell: adminShell, bundle: bundle, helper: helper, serverName: "thoughts",
       searchFolders: searchFolders,
       screenshots: try screenshots(), home: home)
   }

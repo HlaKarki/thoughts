@@ -3,32 +3,37 @@ import Foundation
 enum CommandLineState: Equatable, Sendable {
   case ready
   case missing
-  case other(URL)
+  case other(URL, replaceable: Bool)
 
   var canReplace: Bool {
-    guard case .other(let url) = self else { return false }
-    return (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+    guard case .other(_, let replaceable) = self else { return false }
+    return replaceable
   }
 }
 
 enum CommandLineLink {
   static let installFolder = URL(fileURLWithPath: "/usr/local/bin", isDirectory: true)
   static let searchFolders = [
-    installFolder, URL(fileURLWithPath: "/opt/homebrew/bin", isDirectory: true),
+    URL(fileURLWithPath: "/opt/homebrew/bin", isDirectory: true), installFolder,
   ]
 
   static func state(
-    helper: URL, commandName: String, searchFolders: [URL] = searchFolders
+    helper: URL, commandName: String, searchFolders: [URL] = searchFolders,
+    installFolder: URL = installFolder
   ) -> CommandLineState {
-    let target = helper.resolvingSymlinksInPath().path
-    var other: URL?
+    let fileManager = FileManager.default
     for folder in searchFolders {
       let link = folder.appendingPathComponent(commandName)
-      guard (try? FileManager.default.attributesOfItem(atPath: link.path)) != nil else { continue }
-      if link.resolvingSymlinksInPath().path == target { return .ready }
-      other = other ?? link
+      guard (try? fileManager.attributesOfItem(atPath: link.path)) != nil else { continue }
+      if link.resolvingSymlinksInPath().path == helper.resolvingSymlinksInPath().path {
+        return .ready
+      }
+      let isSymlink =
+        (try? link.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+      let inInstallFolder = folder.standardized.path == installFolder.standardized.path
+      return .other(link, replaceable: isSymlink && inInstallFolder)
     }
-    return other.map(CommandLineState.other) ?? .missing
+    return .missing
   }
 
   static func command(helper: URL, commandName: String) -> String {

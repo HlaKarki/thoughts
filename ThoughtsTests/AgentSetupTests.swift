@@ -96,37 +96,87 @@ struct AgentSetupTests {
     #expect(command.hasSuffix("/usr/local/bin/thoughts-dev'"))
   }
 
-  @Test func theCommandLineStateReadsLinksInTheSearchFolders() throws {
-    let usr = try Self.folder()
-    let brew = try Self.folder()
+  @Test func theCommandLineStateFollowsPathOrder() throws {
+    let first = try Self.folder()
+    let second = try Self.folder()
     defer {
-      try? FileManager.default.removeItem(at: usr)
-      try? FileManager.default.removeItem(at: brew)
+      try? FileManager.default.removeItem(at: first)
+      try? FileManager.default.removeItem(at: second)
     }
-    let helper = usr.appendingPathComponent("Helper")
+    let helper = first.appendingPathComponent("Helper")
     try Data().write(to: helper)
-    let elsewhere = usr.appendingPathComponent("Elsewhere")
+    let elsewhere = first.appendingPathComponent("Elsewhere")
     try Data().write(to: elsewhere)
-    let folders = [usr, brew]
-    func state() -> CommandLineState {
-      CommandLineLink.state(helper: helper, commandName: "thoughts", searchFolders: folders)
+    func state(_ folders: [URL], install: URL = second) -> CommandLineState {
+      CommandLineLink.state(
+        helper: helper, commandName: "thoughts", searchFolders: folders, installFolder: install)
     }
-    #expect(state() == .missing)
+    #expect(state([first, second]) == .missing)
 
-    let usrLink = usr.appendingPathComponent("thoughts")
-    try FileManager.default.createSymbolicLink(at: usrLink, withDestinationURL: elsewhere)
-    #expect(state() == .other(usrLink))
-    #expect(state().canReplace)
-    try FileManager.default.removeItem(at: usrLink)
+    let firstLink = first.appendingPathComponent("thoughts")
+    let secondLink = second.appendingPathComponent("thoughts")
+    try FileManager.default.createSymbolicLink(at: firstLink, withDestinationURL: elsewhere)
+    try FileManager.default.createSymbolicLink(at: secondLink, withDestinationURL: helper)
+    #expect(state([first, second]) == .other(firstLink, replaceable: false))
+    #expect(!state([first, second]).canReplace)
+    #expect(state([second, first]) == .ready)
+    #expect(state([first, second], install: first) == .other(firstLink, replaceable: true))
 
-    try Data().write(to: usrLink)
-    #expect(state() == .other(usrLink))
-    #expect(!state().canReplace)
-    try FileManager.default.removeItem(at: usrLink)
+    try FileManager.default.removeItem(at: firstLink)
+    try Data().write(to: firstLink)
+    #expect(state([first, second], install: first) == .other(firstLink, replaceable: false))
+  }
 
+  @Test func aDanglingLinkInTheInstallFolderCanBeReplaced() throws {
+    let bin = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: bin) }
+    let link = bin.appendingPathComponent("thoughts")
     try FileManager.default.createSymbolicLink(
-      at: brew.appendingPathComponent("thoughts"), withDestinationURL: helper)
-    #expect(state() == .ready)
+      at: link, withDestinationURL: bin.appendingPathComponent("Gone"))
+    let state = CommandLineLink.state(
+      helper: Self.spaced, commandName: "thoughts", searchFolders: [bin], installFolder: bin)
+    #expect(state == .other(link, replaceable: true))
+    #expect(state.canReplace)
+  }
+
+  @Test func quotingEscapesAnApostrophe() {
+    let helper = URL(fileURLWithPath: "/tmp/O'Brien/Thoughts.app/Contents/Helpers/thoughts")
+    let setups = AgentSetup.setups(helper: helper, serverName: "thoughts")
+    #expect(
+      setups.first.flatMap { try? Self.text($0) }
+        == "claude mcp add thoughts -- '/tmp/O'\\''Brien/Thoughts.app/Contents/Helpers/thoughts' mcp"
+    )
+  }
+
+  @Test func theAdminScriptEscapesBackslashesAndQuotes() {
+    #expect(
+      AdminShell.script(for: #"echo "a\b""#)
+        == #"do shell script "echo \"a\\b\"" with administrator privileges"#)
+  }
+
+  @Test func anAppTranslocationPathIsDetected() throws {
+    let moved = URL(
+      fileURLWithPath: "/private/var/folders/ab/cd/T/AppTranslocation/1234-5678/d/Thoughts.app")
+    #expect(AgentSetup.isTranslocated(moved))
+    #expect(!AgentSetup.isTranslocated(URL(fileURLWithPath: "/Applications/Thoughts.app")))
+    let system = FakeSystem()
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences(), bundle: moved)
+    #expect(model.isTranslocated)
+    #expect(model.setups.isEmpty)
+  }
+
+  @Test func refreshClearsAFailedInstallError() async throws {
+    let bin = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: bin) }
+    let shell = AdminShell { _ in throw AdminShell.Failed(message: "Permission denied") }
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences(), adminShell: shell,
+      searchFolders: [bin])
+    await model.installCommandLine()
+    #expect(model.commandLineError == "Permission denied")
+    model.refresh()
+    #expect(model.commandLineError == nil)
   }
 
   @Test func installingTheCommandLineHandlesCancelFailureAndSuccess() async throws {

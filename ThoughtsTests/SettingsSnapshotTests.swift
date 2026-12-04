@@ -156,6 +156,19 @@ struct SettingsSnapshotTests {
   }
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func agentsTranslocated(_ appearance: NSAppearance.Name) throws {
+    let moved = URL(
+      fileURLWithPath: "/private/var/folders/ab/cd/T/AppTranslocation/1234-5678/d/Thoughts.app")
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences(), bundle: moved)
+    try Self.check(
+      SettingsGroup(title: "Agents") { AgentsSection(model: model) }
+        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
+      size: CGSize(width: SettingsView.size.width, height: 160), appearance: appearance,
+      name: "settings-agents-translocated")
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
   func settingsStates(_ appearance: NSAppearance.Name) throws {
     for (access, name) in [
       (NSPasteboard.AccessBehavior.alwaysAllow, "allowed"), (.alwaysDeny, "blocked"),
