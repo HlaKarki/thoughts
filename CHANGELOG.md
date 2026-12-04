@@ -20,6 +20,8 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - MCP tools say which argument is wrong and refuse ones they don't know.
 - Finding a thought by its ID no longer reads every file.
 
+## 1.1.1 (2026-12-04)
+
 ### Fixed
 
 - The panel checks for changes each time it opens, so it no longer misses a thought the command line or an agent already indexed.
