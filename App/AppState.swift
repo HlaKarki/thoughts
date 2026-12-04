@@ -199,7 +199,8 @@ final class AppState {
     let gate = OfferGate(firstRunDone: { preferences.firstRunDone }, start: { offers.start() })
     let settings = SettingsWindowController(returns: returns) {
       let model = SettingsModel(
-        preferences: preferences, services: services, login: .live, storage: moving)
+        preferences: preferences, services: services, login: .live, storage: moving,
+        pasteboard: pasteboard)
       model.onStorageRepointed = { [list, offers] in
         list.storageRepointed()
         offers.storageRepointed()

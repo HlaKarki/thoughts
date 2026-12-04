@@ -14,6 +14,7 @@ struct SettingsView: View {
         SettingsGroup(title: "Keys") { KeysSettings(model: model) }
         SettingsGroup(title: "Saving") { SavingSettings(model: model) }
         SettingsGroup(title: "Panel") { PanelSettings(model: model) }
+        SettingsGroup(title: "Agents") { AgentsSection(model: model) }
       }
       .padding(.horizontal, 22)
       .padding(.top, 8)

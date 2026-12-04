@@ -14,11 +14,23 @@ final class SettingsModel {
   private(set) var isMoving = false
   private(set) var watchedFolderNote: String?
   private(set) var clipboardAccess: NSPasteboard.AccessBehavior
+  private(set) var commandLine: CommandLineState
+  private(set) var commandLineError: String?
+  private(set) var isInstallingCommandLine = false
+  private(set) var copied: Agent?
+  private(set) var openFailed: Agent?
+  private(set) var openable: Set<Agent> = []
   var selectedFolder: URL?
   @ObservationIgnored private let services: SystemServices
   @ObservationIgnored private let login: LoginControl
   @ObservationIgnored private let storage: StorageMover
   @ObservationIgnored private let screenshots: ScreenshotLocation
+  @ObservationIgnored private let pasteboard: PasteboardWriter
+  @ObservationIgnored private let adminShell: AdminShell
+  @ObservationIgnored private let helper: URL
+  @ObservationIgnored private let serverName: String
+  @ObservationIgnored private let searchFolders: [URL]
+  @ObservationIgnored private var copyGeneration = 0
   @ObservationIgnored var onStorageRepointed: @MainActor () -> Void = {}
   @ObservationIgnored var hooks = FrontReturn.Hooks()
   @ObservationIgnored private let folderQueue = BlockingQueue("thoughts.settings.folders")
@@ -28,6 +40,11 @@ final class SettingsModel {
     services: SystemServices,
     login: LoginControl,
     storage: StorageMover,
+    pasteboard: PasteboardWriter,
+    adminShell: AdminShell = .live,
+    helper: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/thoughts"),
+    serverName: String = AgentSetup.serverName(bundleIdentifier: Bundle.main.bundleIdentifier),
+    searchFolders: [URL] = CommandLineLink.searchFolders,
     screenshots: ScreenshotLocation = ScreenshotLocation(),
     home: URL = FileManager.default.homeDirectoryForCurrentUser
   ) {
@@ -36,11 +53,19 @@ final class SettingsModel {
     self.login = login
     self.storage = storage
     self.screenshots = screenshots
+    self.pasteboard = pasteboard
+    self.adminShell = adminShell
+    self.helper = helper
+    self.serverName = serverName
+    self.searchFolders = searchFolders
     self.home = home
     loginStatus = login.status()
     storageFolder = (try? storage.current()) ?? home.appendingPathComponent("Thoughts")
     clipboardAccess = services.pasteboardAccess()
+    commandLine = CommandLineLink.state(
+      helper: helper, commandName: serverName, searchFolders: searchFolders)
     storageMissing = !storage.exists(storageFolder)
+    readOpenable()
   }
 
   var storageText: String { PathText.abbreviated(storageFolder, home: home) }
@@ -57,7 +82,55 @@ final class SettingsModel {
   func refresh() {
     loginStatus = login.status()
     clipboardAccess = services.pasteboardAccess()
+    commandLine = CommandLineLink.state(
+      helper: helper, commandName: serverName, searchFolders: searchFolders)
+    readOpenable()
     readStorage()
+  }
+
+  private func readOpenable() {
+    openable = Set(
+      setups.compactMap { setup in
+        guard case .open(let url) = setup.action, services.appHandles(url) else { return nil }
+        return setup.agent
+      })
+  }
+
+  var setups: [AgentSetup] { AgentSetup.setups(helper: helper, serverName: serverName) }
+
+  func copySetup(_ setup: AgentSetup) {
+    guard case .copy(let text) = setup.action else { return }
+    pasteboard.write(text: text)
+    copyGeneration += 1
+    let generation = copyGeneration
+    copied = setup.agent
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      guard let self, copyGeneration == generation else { return }
+      copied = nil
+    }
+  }
+
+  func openSetup(_ setup: AgentSetup) {
+    guard case .open(let url) = setup.action else { return }
+    openFailed = services.open(url) ? nil : setup.agent
+  }
+
+  func installCommandLine() async {
+    guard !isInstallingCommandLine else { return }
+    isInstallingCommandLine = true
+    defer { isInstallingCommandLine = false }
+    do {
+      try await CommandLineLink.install(helper: helper, commandName: serverName, shell: adminShell)
+      commandLineError = nil
+    } catch is AdminShell.Cancelled {
+    } catch let failure as AdminShell.Failed {
+      commandLineError = failure.message
+    } catch {
+      commandLineError = error.localizedDescription
+    }
+    commandLine = CommandLineLink.state(
+      helper: helper, commandName: serverName, searchFolders: searchFolders)
   }
 
   private func readStorage() {
@@ -82,7 +155,7 @@ final class SettingsModel {
 
   func openClipboardSettings() {
     hooks.openedSystemSettings()
-    services.open(SystemServices.pasteboardPane)
+    _ = services.open(SystemServices.pasteboardPane)
   }
 
   func showStorageInFinder() {
