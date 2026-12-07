@@ -33,11 +33,17 @@ struct ListModelTests {
     fixture.model.select(names[0], extend: false)
     fixture.model.select(names[2], extend: false, toggle: true)
     #expect(fixture.model.selection == [names[0], names[2]])
+    #expect(fixture.model.followsCursor)
     fixture.model.select(names[3], extend: false, toggle: true)
     fixture.model.select(names[0], extend: false, toggle: true)
     #expect(fixture.model.selection == [names[2], names[3]])
+    fixture.model.select(names[3], extend: false, toggle: true)
+    #expect(fixture.model.selection == [names[2]])
+    #expect(!fixture.model.followsCursor)
+    fixture.model.select(names[3], extend: false, toggle: true)
     fixture.model.moveSelection(by: -1, extend: true)
     #expect(fixture.model.selection == [names[2]])
+    #expect(fixture.model.followsCursor)
   }
 
   @Test func clearedThoughtsShowOnlyWhileSearching() throws {

@@ -33,7 +33,7 @@ struct ThoughtListView: View {
           scroller.scrollTo(last.fileName, anchor: .bottom)
         }
         .onChange(of: model.selection.last) {
-          guard let name = model.selection.last else { return }
+          guard model.followsCursor, let name = model.selection.last else { return }
           scroller.scrollTo(name, anchor: nil)
         }
       }

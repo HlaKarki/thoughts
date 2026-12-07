@@ -97,12 +97,15 @@ final class ListModel {
   var selection: [String] = [] {
     didSet {
       guard selection != oldValue else { return }
+      followsCursor = !isDeselecting
       if !isRevealing { pendingReveal = [] }
       if isMenuOpen, selection.isEmpty { closeMenu() }
       settlePreview()
       if isPreviewing { onPreviewChange?(previewThought) }
     }
   }
+  @ObservationIgnored private(set) var followsCursor = true
+  @ObservationIgnored private var isDeselecting = false
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var isMenuOpen = false
@@ -376,8 +379,13 @@ final class ListModel {
     let names = visible.map(\.fileName)
     guard let target = names.firstIndex(of: name) else { return }
     if toggle {
-      selection =
-        selection.contains(name) ? selection.filter { $0 != name } : selection + [name]
+      guard selection.contains(name) else {
+        selection.append(name)
+        return
+      }
+      isDeselecting = true
+      selection.removeAll { $0 == name }
+      isDeselecting = false
       return
     }
     guard extend, let anchor = selection.first.flatMap(names.firstIndex(of:)) else {
