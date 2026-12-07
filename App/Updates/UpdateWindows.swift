@@ -5,7 +5,7 @@ final class UpdateWindows {
   private let center: NotificationCenter
   private let front: WindowFront
   private let belongsToUpdater: @MainActor (NSWindow) -> Bool
-  private var fronted: Set<ObjectIdentifier> = []
+  private let fronted = NSHashTable<NSWindow>.weakObjects()
   private var observer: NSObjectProtocol?
 
   init(
@@ -20,7 +20,7 @@ final class UpdateWindows {
   var isWatching: Bool { observer != nil }
 
   func userAsked() {
-    fronted = []
+    fronted.removeAllObjects()
     guard observer == nil else { return }
     observer = center.addObserver(
       forName: NSWindow.didUpdateNotification, object: nil, queue: nil
@@ -33,13 +33,14 @@ final class UpdateWindows {
   func sessionEnded() {
     if let observer { center.removeObserver(observer) }
     observer = nil
-    fronted = []
+    fronted.removeAllObjects()
   }
 
   private func updated(_ window: NSWindow) {
-    guard belongsToUpdater(window), front.isShown(window),
-      fronted.insert(ObjectIdentifier(window)).inserted
-    else { return }
+    guard belongsToUpdater(window), front.isShown(window), !fronted.contains(window) else {
+      return
+    }
+    fronted.add(window)
     front.bring(window)
   }
 }
