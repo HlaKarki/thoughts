@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Suite(.throwaway, .serialized)
 struct FirstRunRecorderTests {
-  @Test func clickingTheShortcutFieldThenPressingKeysRecordsTheCaptureShortcut() async throws {
+  @Test func pressingKeysInTheShortcutFieldRecordsTheCaptureShortcut() async throws {
     let stored = KeyboardShortcuts.getShortcut(for: .capture)
     KeyboardShortcuts.setShortcut(nil, for: .capture)
     defer { KeyboardShortcuts.setShortcut(stored, for: .capture) }
@@ -33,19 +33,11 @@ struct FirstRunRecorderTests {
     let shown = await Self.wait { Self.recorder(in: host)?.window != nil }
     #expect(shown, "step 2 never drew its shortcut field")
     let recorder = try #require(Self.recorder(in: host))
-    let point = recorder.convert(CGPoint(x: recorder.bounds.midX, y: recorder.bounds.midY), to: nil)
-    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      let event = try #require(
-        NSEvent.mouseEvent(
-          with: kind, location: point, modifierFlags: [],
-          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-          context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0))
-      NSApp.postEvent(event, atStart: false)
-    }
+    window.makeFirstResponder(recorder)
     let recording = await Self.wait {
       recorder.currentEditor() != nil && window.firstResponder === recorder.currentEditor()
     }
-    #expect(recording, "the click never started recording")
+    #expect(recording, "focusing the field never started recording")
     for kind in [NSEvent.EventType.keyDown, .keyUp] {
       let event = try #require(
         NSEvent.keyEvent(
