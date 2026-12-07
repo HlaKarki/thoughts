@@ -1,0 +1,67 @@
+import AppKit
+import KeyboardShortcuts
+import SwiftUI
+import Testing
+
+@testable import Thoughts
+
+@MainActor
+@Suite(.throwaway, .serialized)
+struct FirstRunRecorderTests {
+  @Test func clickingTheShortcutFieldThenPressingKeysRecordsTheCaptureShortcut() async throws {
+    let stored = KeyboardShortcuts.getShortcut(for: .capture)
+    KeyboardShortcuts.setShortcut(nil, for: .capture)
+    defer { KeyboardShortcuts.setShortcut(stored, for: .capture) }
+    let preferences = try SettingsFixtures.preferences()
+    let model = try SettingsFixtures.firstRun(system: FakeSystem(), preferences: preferences)
+    model.advance()
+    #expect(model.step == .gesture)
+    let window = NSWindow(
+      contentRect: CGRect(origin: .zero, size: FirstRunView.size),
+      styleMask: FirstRunWindowController.styleMask, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: FirstRunView(model: model))
+    host.sizingOptions = []
+    window.contentView = host
+    window.setFrameOrigin(PanelHarness.offscreenFrame().origin)
+    window.orderFrontRegardless()
+    try KeyWindowSeam.install(window)
+    defer {
+      KeyWindowSeam.remove()
+      window.orderOut(nil)
+    }
+    await Self.spin()
+    let recorder = try #require(Self.recorder(in: host))
+    let point = recorder.convert(CGPoint(x: recorder.bounds.midX, y: recorder.bounds.midY), to: nil)
+    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      let event = try #require(
+        NSEvent.mouseEvent(
+          with: kind, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0))
+      NSApp.postEvent(event, atStart: false)
+    }
+    await Self.spin()
+    for kind in [NSEvent.EventType.keyDown, .keyUp] {
+      let event = try #require(
+        NSEvent.keyEvent(
+          with: kind, location: .zero, modifierFlags: [.control, .option],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: "k", charactersIgnoringModifiers: "k", isARepeat: false,
+          keyCode: 40))
+      NSApp.postEvent(event, atStart: false)
+    }
+    await Self.spin()
+    #expect(KeyboardShortcuts.getShortcut(for: .capture)?.description == "⌃⌥K")
+    #expect(preferences.captureMethod == .shortcut)
+  }
+
+  private static func spin() async {
+    for _ in 0..<30 { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  private static func recorder(in view: NSView) -> KeyboardShortcuts.RecorderCocoa? {
+    if let match = view as? KeyboardShortcuts.RecorderCocoa { return match }
+    return view.subviews.lazy.compactMap { recorder(in: $0) }.first
+  }
+}
