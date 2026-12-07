@@ -79,7 +79,8 @@ struct ThoughtListView: View {
     .simultaneousGesture(
       TapGesture().onEnded {
         guard !editing else { return }
-        model.select(name, extend: NSEvent.modifierFlags.contains(.shift))
+        let flags = NSEvent.modifierFlags
+        model.select(name, extend: flags.contains(.shift), toggle: flags.contains(.command))
       }
     )
     .overlay {
