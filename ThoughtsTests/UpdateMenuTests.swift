@@ -56,4 +56,35 @@ struct UpdateMenuTests {
       contentsOf: Self.button(updateAvailable: item.isShown, name: "more-button-ended"))
     #expect(ended == plain)
   }
+
+  @Test func updateWindowTheUserAskedForComesInFrontOncePerAsk() {
+    let fronting = WindowFrontTests.Fronting()
+    let center = NotificationCenter()
+    let sparkle = NSWindow()
+    let other = NSWindow()
+    let windows = UpdateWindows(
+      center: center, front: fronting.front, belongsToUpdater: { $0 === sparkle })
+    let updater = Updater(windows: windows, starting: false)
+    let update = { center.post(name: NSWindow.didUpdateNotification, object: $0) }
+
+    update(sparkle)
+    #expect(fronting.windows.isEmpty)
+
+    windows.userAsked()
+    update(other)
+    update(sparkle)
+    update(sparkle)
+    #expect(fronting.windows == [sparkle])
+
+    windows.userAsked()
+    update(sparkle)
+    #expect(fronting.windows == [sparkle, sparkle])
+
+    updater.standardUserDriverWillFinishUpdateSession()
+    #expect(!windows.isWatching)
+    windows.userAsked()
+    fronting.shown = false
+    update(sparkle)
+    #expect(fronting.windows == [sparkle, sparkle])
+  }
 }

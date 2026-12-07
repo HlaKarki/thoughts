@@ -56,7 +56,7 @@ final class ListModel {
   @ObservationIgnored private let storageRetry: @Sendable () async throws -> Void
   @ObservationIgnored private var birthDates: [String: Date] = [:]
   @ObservationIgnored private var searchTask: Task<Void, Never>?
-  @ObservationIgnored private var queuedSelect: (name: String, extend: Bool)?
+  @ObservationIgnored private var queuedSelect: (name: String, extend: Bool, toggle: Bool)?
   @ObservationIgnored private var pendingReveal: [String] = []
   @ObservationIgnored private var isRevealing = false
   @ObservationIgnored private var restored: Set<String> = []
@@ -97,12 +97,15 @@ final class ListModel {
   var selection: [String] = [] {
     didSet {
       guard selection != oldValue else { return }
+      followsCursor = !isDeselecting
       if !isRevealing { pendingReveal = [] }
       if isMenuOpen, selection.isEmpty { closeMenu() }
       settlePreview()
       if isPreviewing { onPreviewChange?(previewThought) }
     }
   }
+  @ObservationIgnored private(set) var followsCursor = true
+  @ObservationIgnored private var isDeselecting = false
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var isMenuOpen = false
@@ -359,11 +362,11 @@ final class ListModel {
     return delta < 0 ? cursor == 0 : cursor == names.count - 1
   }
 
-  func select(_ name: String, extend: Bool) {
+  func select(_ name: String, extend: Bool, toggle: Bool = false) {
     if editing?.name == name { return }
     if let session = editing {
       guard !session.isSaving else { return }
-      queuedSelect = (name, extend)
+      queuedSelect = (name, extend, toggle)
       perform(.saveEdit)
       if editing == nil {
         runQueuedSelect()
@@ -375,6 +378,16 @@ final class ListModel {
     focus = .list
     let names = visible.map(\.fileName)
     guard let target = names.firstIndex(of: name) else { return }
+    if toggle {
+      guard selection.contains(name) else {
+        selection.append(name)
+        return
+      }
+      isDeselecting = true
+      selection.removeAll { $0 == name }
+      isDeselecting = false
+      return
+    }
     guard extend, let anchor = selection.first.flatMap(names.firstIndex(of:)) else {
       selection = [name]
       return
@@ -525,7 +538,7 @@ final class ListModel {
   private func runQueuedSelect() {
     guard let next = queuedSelect else { return }
     queuedSelect = nil
-    select(next.name, extend: next.extend)
+    select(next.name, extend: next.extend, toggle: next.toggle)
   }
 
   private func endEditIfDeleted() {

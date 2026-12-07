@@ -33,7 +33,7 @@ struct ThoughtListView: View {
           scroller.scrollTo(last.fileName, anchor: .bottom)
         }
         .onChange(of: model.selection.last) {
-          guard let name = model.selection.last else { return }
+          guard model.followsCursor, let name = model.selection.last else { return }
           scroller.scrollTo(name, anchor: nil)
         }
       }
@@ -79,7 +79,8 @@ struct ThoughtListView: View {
     .simultaneousGesture(
       TapGesture().onEnded {
         guard !editing else { return }
-        model.select(name, extend: NSEvent.modifierFlags.contains(.shift))
+        let flags = NSEvent.modifierFlags
+        model.select(name, extend: flags.contains(.shift), toggle: flags.contains(.command))
       }
     )
     .overlay {
