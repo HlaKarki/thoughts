@@ -2,6 +2,16 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## Unreleased
+
+### Added
+
+- ⌘-click a thought to add it to the selection or take it out, so you can pick thoughts that aren't next to each other.
+
+### Fixed
+
+- Update available and Check for updates… bring the update window in front of other apps. Before, it could open behind them, so the click seemed to do nothing.
+
 ## 1.2.0 (2026-12-04)
 
 ### Added
