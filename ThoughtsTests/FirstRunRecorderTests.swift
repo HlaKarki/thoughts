@@ -30,7 +30,8 @@ struct FirstRunRecorderTests {
       KeyWindowSeam.remove()
       window.orderOut(nil)
     }
-    await Self.spin()
+    let shown = await Self.wait { Self.recorder(in: host)?.window != nil }
+    #expect(shown, "step 2 never drew its shortcut field")
     let recorder = try #require(Self.recorder(in: host))
     let point = recorder.convert(CGPoint(x: recorder.bounds.midX, y: recorder.bounds.midY), to: nil)
     for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -41,7 +42,10 @@ struct FirstRunRecorderTests {
           context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0))
       NSApp.postEvent(event, atStart: false)
     }
-    await Self.spin()
+    let recording = await Self.wait {
+      recorder.currentEditor() != nil && window.firstResponder === recorder.currentEditor()
+    }
+    #expect(recording, "the click never started recording")
     for kind in [NSEvent.EventType.keyDown, .keyUp] {
       let event = try #require(
         NSEvent.keyEvent(
@@ -51,13 +55,18 @@ struct FirstRunRecorderTests {
           keyCode: 40))
       NSApp.postEvent(event, atStart: false)
     }
-    await Self.spin()
+    _ = await Self.wait { KeyboardShortcuts.getShortcut(for: .capture) != nil }
     #expect(KeyboardShortcuts.getShortcut(for: .capture)?.description == "⌃⌥K")
     #expect(preferences.captureMethod == .shortcut)
   }
 
-  private static func spin() async {
-    for _ in 0..<30 { try? await Task.sleep(for: .milliseconds(10)) }
+  private static func wait(_ done: @MainActor () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !done() {
+      guard ContinuousClock.now < deadline else { return false }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    return true
   }
 
   private static func recorder(in view: NSView) -> KeyboardShortcuts.RecorderCocoa? {
