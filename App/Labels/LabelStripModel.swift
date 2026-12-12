@@ -113,6 +113,13 @@ final class LabelStripModel {
     persist(names)
   }
 
+  func apply(_ edit: LabelEdit) {
+    switch edit {
+    case .set(_, let add, _):
+      for name in add { self.add(name) }
+    }
+  }
+
   func step(_ delta: Int) {
     guard isShown, hashPrefix == nil else { return }
     let count = names.count + 1

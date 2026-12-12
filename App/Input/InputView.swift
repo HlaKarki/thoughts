@@ -59,7 +59,7 @@ struct InputView: View {
       HStack(alignment: .top, spacing: 0) {
         field
           .padding(.vertical, (Self.boxHeight - InputField.lineHeight) / 2)
-        TagButton { list.perform(.openLabels) }
+        TagButton { list.openInputLabels() }
           .padding(.top, (Self.boxHeight - TagButton.size) / 2)
           .padding(.leading, 0)
       }
@@ -71,7 +71,7 @@ struct InputView: View {
           ForEach(input.picked, id: \.self) { name in
             PickedLabelChip(name: name) { input.unpick(name) }
           }
-          PickedLabelAdd { list.perform(.openLabels) }
+          PickedLabelAdd { list.openInputLabels() }
         }
         field
           .padding(.leading, 2)

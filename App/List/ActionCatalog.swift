@@ -29,6 +29,7 @@ enum ActionCatalog {
         "toggleDone",
         allDone ? String(localized: "Mark not done") : String(localized: "Mark done"), "⌘↵",
         .toggleDone))
+    items.append(item("labels", String(localized: "Labels…"), "⌘L", .openLabels))
     if single { items.append(item("preview", String(localized: "Preview"), "Space", .preview)) }
     if single, SourceOpener.canOpen(thoughts[0].source) {
       items.append(item("openSource", String(localized: "Open original"), "⌘O", .openSource))

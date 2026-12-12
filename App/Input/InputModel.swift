@@ -80,6 +80,9 @@ final class InputModel {
 
   func follow(_ list: ListModel) {
     self.list = list
+    list.inputLabels = InputLabels(
+      read: { [weak self] in self?.picked ?? [] },
+      write: { [weak self] in self?.picked = $0 })
     list.strip.onSelectionChange = { [weak self, weak strip = list.strip] in
       self?.picked = strip?.defaultPicked ?? []
     }

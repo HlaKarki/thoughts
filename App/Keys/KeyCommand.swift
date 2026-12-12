@@ -6,14 +6,16 @@ enum Focus: Equatable, Hashable {
   case list
   case menu
   case edit
+  case picker
 
-  var stepsLabels: Bool { self != .edit && self != .menu }
+  var stepsLabels: Bool { self != .edit && self != .menu && self != .picker }
 }
 
 enum PanelOverlay: Equatable {
   case none
   case menu
   case suggestions
+  case picker
 }
 
 enum KeyCommand: Equatable {
@@ -48,6 +50,9 @@ enum KeyCommand: Equatable {
   case suggestPick
   case suggestClose
   case openLabels
+  case pickerMove(Int)
+  case pickerToggle
+  case pickerClose
   case clearHashtag
   case backToAll
   case ignore

@@ -44,6 +44,7 @@ final class ThoughtActions {
     case .openSource: openSource()
     case .showInFinder: showInFinder()
     case .saveEdit: saveEdit()
+    case .pickerToggle: togglePicked()
     default: break
     }
   }
@@ -215,10 +216,73 @@ final class ThoughtActions {
       })
   }
 
+  private func togglePicked() {
+    guard let picker = list.picker else { return }
+    guard let edit = picker.toggle() else {
+      if let problem = picker.problem { list.tell(problem.message) }
+      return
+    }
+    if picker.isRows { relabel(edit) }
+  }
+
+  func relabel(_ edit: LabelEdit) {
+    guard case .set(let rows, let add, let remove) = edit else { return }
+    var seen: Set<ThoughtID> = []
+    let unique = rows.filter { seen.insert($0.id).inserted }
+    guard !unique.isEmpty, let store = makeStore() else { return }
+    list.strip.apply(edit)
+    run(
+      { store in
+        var amendments: [Amendment] = []
+        var before: [ThoughtID: [String]] = [:]
+        var missing = 0
+        for row in unique {
+          guard case .thought(let fresh)? = try? store.entry(at: row.file) else {
+            missing += 1
+            continue
+          }
+          let tags = LabelPickerModel.retagged(fresh.tags, add: add, remove: remove)
+          guard tags != fresh.tags else { continue }
+          before[fresh.id] = fresh.tags
+          amendments.append(
+            Amendment(
+              id: fresh.id, file: fresh.file, expected: fresh.version, change: .tags(tags)))
+        }
+        let outcome = try store.amendEach(amendments)
+        let reversals = outcome.applied.map { thought in
+          Reversal(
+            id: thought.id, file: thought.file, version: thought.version,
+            applied: .tags(thought.tags), previous: .tags(before[thought.id] ?? []))
+        }
+        return Attempt(
+          value: Relabelled(
+            applied: outcome.applied, reversals: reversals,
+            skipped: missing + outcome.skipped.count))
+      },
+      store: store,
+      rollback: { _ in },
+      finish: { [self] result in
+        list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
+        list.replace(result.applied)
+        if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
+        if result.skipped > 0 {
+          list.tell(Self.skipLine(result.skipped))
+        } else if !result.applied.isEmpty {
+          let count = result.applied.count
+          list.confirm(
+            count == 1
+              ? String(localized: "Labelled 1 thought. Press ⌘Z to undo.")
+              : String(localized: "Labelled \(count) thoughts. Press ⌘Z to undo."),
+            lingers: true)
+        }
+      })
+  }
+
   private func saveEdit() {
     guard let session = list.editing, !session.isSaving else { return }
     let text = session.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    if text == session.original.trimmingCharacters(in: .whitespacesAndNewlines) {
+    let tagsChanged = session.tags != session.originalTags
+    if !tagsChanged, text == session.original.trimmingCharacters(in: .whitespacesAndNewlines) {
       list.perform(.cancelEdit)
       return
     }
@@ -231,6 +295,14 @@ final class ThoughtActions {
     enqueue { [self, weak list] in
       let outcome = await Self.storeWork.run { () -> EditOutcome in
         do {
+          if tagsChanged {
+            let amended = try store.amend([
+              Amendment(
+                id: session.id, file: session.file, expected: session.version,
+                change: .textAndTags(text, session.tags))
+            ])
+            return .saved(amended[0])
+          }
           return .saved(try store.setText(text, of: session.id, expected: session.version))
         } catch ThoughtsError.changedOnDisk {
           let fresh = try? store.entry(at: session.file).thought
@@ -248,7 +320,9 @@ final class ThoughtActions {
           .amend([
             Reversal(
               id: session.id, file: session.file, version: saved.version,
-              applied: .text(text), previous: .text(session.original))
+              applied: tagsChanged ? .textAndTags(text, session.tags) : .text(text),
+              previous: tagsChanged
+                ? .textAndTags(session.original, session.originalTags) : .text(session.original))
           ]))
       }
       list?.finishEdit(outcome, for: session.name)
@@ -350,6 +424,12 @@ final class ThoughtActions {
       }
     }
   }
+}
+
+struct Relabelled: Sendable {
+  let applied: [Thought]
+  let reversals: [Reversal]
+  let skipped: Int
 }
 
 struct Attempt<T: Sendable>: Sendable {

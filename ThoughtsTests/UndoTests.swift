@@ -617,3 +617,106 @@ struct UndoTests {
     panel.makeFirstResponder(nil)
   }
 }
+
+extension UndoTests {
+  static let skipLine = "Skipped 1 thought that changed on disk"
+
+  static func labelled(_ rig: ThoughtActionsTests.Rig, count: Int) throws -> [Thought] {
+    for number in 1...count {
+      try rig.fixture.addText("row \(number)", daysAgo: Double(10 - number))
+    }
+    try rig.fixture.reload()
+    let model = rig.fixture.model
+    model.onCommand = { rig.actions.perform($0) }
+    model.strip.add("work")
+    model.selection = model.visible.map(\.fileName)
+    model.focus = .list
+    model.perform(.openLabels)
+    model.picker?.query = "work"
+    return try stored(rig)
+  }
+
+  @Test func bulkCheckIsOneUndoStep() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 3)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work"] })
+    #expect(rig.fixture.model.feedback?.text == "Labelled 3 thoughts. Press ⌘Z to undo.")
+    #expect(rig.actions.undoManager.canUndo)
+    rig.actions.undoManager.undo()
+    #expect(try Self.stored(rig).allSatisfy { $0.tags.isEmpty })
+    #expect(!rig.actions.undoManager.canUndo)
+    rig.actions.undoManager.redo()
+    #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work"] })
+  }
+
+  @Test func oneThoughtUsesTheSingularChip() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 1)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(rig.fixture.model.feedback?.text == "Labelled 1 thought. Press ⌘Z to undo.")
+  }
+
+  @Test func checkingAnOnLabelRemovesItFromEveryRow() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 2)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    try rig.fixture.reload()
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).allSatisfy { $0.tags.isEmpty })
+    #expect(rig.fixture.model.feedback?.text == "Labelled 2 thoughts. Press ⌘Z to undo.")
+  }
+
+  @Test func checkingAMixedLabelAddsItToEveryRow() async throws {
+    let rig = try Self.rig()
+    let rows = try Self.labelled(rig, count: 3)
+    try rig.fixture.retag(rows[0], to: ["work"])
+    try rig.fixture.reload()
+    let picker = try #require(rig.fixture.model.picker)
+    #expect(picker.items.first?.state == .mixed)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work"] })
+  }
+
+  @Test func undoRelabelSkipsChangedFile() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 3)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    let tagged = try Self.stored(rig)
+    let second = tagged[1]
+    _ = try rig.fixture.store.setText("changed outside", of: second.id, expected: second.version)
+    rig.actions.undoManager.undo()
+    let after = try Self.stored(rig)
+    #expect(after[0].tags.isEmpty)
+    #expect(after[1].tags == ["work"])
+    #expect(after[2].tags.isEmpty)
+    #expect(rig.fixture.model.feedback?.text == Self.skipLine)
+  }
+
+  @Test func aRowChangedBeforeTheRelabelIsSkippedAndCounted() async throws {
+    let rig = try Self.rig()
+    let rows = try Self.labelled(rig, count: 3)
+    try FileManager.default.removeItem(at: rows[1].file)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(rig.fixture.model.feedback?.text == Self.skipLine)
+    #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work"] })
+    rig.actions.undoManager.undo()
+    #expect(try Self.stored(rig).allSatisfy { $0.tags.isEmpty })
+  }
+
+  @Test func theSameRowTwiceIsLabelledOnce() async throws {
+    let rig = try Self.rig()
+    let rows = try Self.labelled(rig, count: 1)
+    rig.actions.relabel(.set(rows: rows + rows, add: ["work"], remove: []))
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).first?.tags == ["work"])
+    #expect(rig.fixture.model.feedback?.text == "Labelled 1 thought. Press ⌘Z to undo.")
+  }
+}

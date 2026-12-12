@@ -278,3 +278,75 @@ struct EditInPlaceTests {
     #expect(rig.fixture.model.editing?.text == "  ")
   }
 }
+
+extension EditInPlaceTests {
+  static func labelling(_ rig: ThoughtActionsTests.Rig) throws -> Thought {
+    let thought = try rig.fixture.addText("original", daysAgo: 1)
+    try rig.fixture.reload()
+    rig.fixture.model.onCommand = { rig.actions.perform($0) }
+    rig.fixture.model.strip.add("work")
+    begin(rig, thought)
+    rig.fixture.model.perform(.openLabels)
+    rig.fixture.model.picker?.query = "work"
+    rig.fixture.model.perform(.pickerToggle)
+    return thought
+  }
+
+  @Test func editHoldsLabelsUntilReturn() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    _ = try Self.labelling(rig)
+    let model = rig.fixture.model
+    #expect(model.focus == .picker)
+    #expect(model.editing?.tags == ["work"])
+    #expect(try rig.fixture.store.entries().compactMap(\.thought).first?.tags == [])
+    model.perform(.pickerClose)
+    #expect(model.focus == .edit)
+    #expect(model.editing != nil)
+    model.perform(.cancelEdit)
+    #expect(try rig.fixture.store.entries().compactMap(\.thought).first?.tags == [])
+
+    try rig.fixture.reload()
+    let again = try #require(model.visible.first?.thought)
+    Self.begin(rig, again)
+    model.perform(.openLabels)
+    model.picker?.query = "work"
+    model.perform(.pickerToggle)
+    model.perform(.pickerClose)
+    model.editText = "new text"
+    model.perform(.saveEdit)
+    await rig.actions.pending?.value
+    let stored = try #require(try rig.fixture.store.entries().compactMap(\.thought).first)
+    #expect(stored.tags == ["work"])
+    #expect(stored.content == .text("new text"))
+    rig.actions.undoManager.undo()
+    let undone = try #require(try rig.fixture.store.entries().compactMap(\.thought).first)
+    #expect(undone.tags.isEmpty)
+    #expect(undone.content == .text("original"))
+  }
+
+  @Test func aLabelOnlyEditStillSaves() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    _ = try Self.labelling(rig)
+    rig.fixture.model.perform(.pickerClose)
+    rig.fixture.model.perform(.saveEdit)
+    await rig.actions.pending?.value
+    let stored = try #require(try rig.fixture.store.entries().compactMap(\.thought).first)
+    #expect(stored.tags == ["work"])
+    #expect(stored.content == .text("original"))
+    #expect(rig.fixture.model.editing == nil)
+  }
+
+  @Test func openingThePickerDoesNotSaveTheEdit() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let thought = try rig.fixture.addText("original", daysAgo: 1)
+    try rig.fixture.reload()
+    Self.begin(rig, thought)
+    rig.fixture.model.editText = "typed but not saved"
+    rig.fixture.model.perform(.openLabels)
+    await rig.actions.pending?.value
+    #expect(rig.fixture.model.focus == .picker)
+    #expect(rig.fixture.model.editing?.text == "typed but not saved")
+    #expect(
+      try rig.fixture.store.entries().compactMap(\.thought).first?.content == .text("original"))
+  }
+}

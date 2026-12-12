@@ -5,9 +5,10 @@ enum KeyRouter {
     for press: KeyStroke, focus: Focus, overlay: PanelOverlay, inputIsEmpty: Bool,
     hasAttachment: Bool, labelIsSelected: Bool, hashtagIsActive: Bool
   ) -> KeyCommand? {
-    let focus = overlay == .menu ? .menu : focus
+    let focus = Self.effectiveFocus(focus, overlay: overlay)
     let modifiers = press.modifiers
     if press.key == .escape, modifiers.isEmpty {
+      if overlay == .picker { return .pickerClose }
       if overlay == .suggestions { return .suggestClose }
       return escape(
         focus: focus, hasAttachment: hasAttachment, labelIsSelected: labelIsSelected,
@@ -16,7 +17,9 @@ enum KeyRouter {
     if press.key == .tab, let delta = labelStep(modifiers), focus.stepsLabels {
       return .stepLabel(delta)
     }
-    if press.key == KeyEquivalent("f"), modifiers == .command, focus != .menu, focus != .edit {
+    if press.key == KeyEquivalent("f"), modifiers == .command, focus != .menu, focus != .edit,
+      focus != .picker
+    {
       return .focusSearch
     }
     switch focus {
@@ -26,6 +29,15 @@ enum KeyRouter {
     case .list: return list(press)
     case .menu: return menu(press)
     case .edit: return editing(press)
+    case .picker: return picker(press)
+    }
+  }
+
+  private static func effectiveFocus(_ focus: Focus, overlay: PanelOverlay) -> Focus {
+    switch overlay {
+    case .menu: .menu
+    case .picker: .picker
+    default: focus
     }
   }
 
@@ -53,6 +65,7 @@ enum KeyRouter {
     case .list: .backToInput
     case .menu: .menuClose
     case .edit: .cancelEdit
+    case .picker: .pickerClose
     }
   }
 
@@ -81,6 +94,17 @@ enum KeyRouter {
   private static func editing(_ press: KeyStroke) -> KeyCommand? {
     switch (press.key, press.modifiers) {
     case (.return, []): .saveEdit
+    case (KeyEquivalent("l"), .command): .openLabels
+    default: nil
+    }
+  }
+
+  private static func picker(_ press: KeyStroke) -> KeyCommand? {
+    switch (press.key, press.modifiers) {
+    case (.upArrow, []): .pickerMove(-1)
+    case (.downArrow, []): .pickerMove(1)
+    case (.return, []): .pickerToggle
+    case (.tab, []), (.tab, .shift): .ignore
     default: nil
     }
   }
@@ -111,6 +135,7 @@ enum KeyRouter {
     case (KeyEquivalent("o"), .command): .openSource
     case (KeyEquivalent("r"), .command): .showInFinder
     case (KeyEquivalent("k"), .command): .actionsMenu
+    case (KeyEquivalent("l"), .command): .openLabels
     default: typed(press).map(KeyCommand.type)
     }
   }

@@ -29,7 +29,14 @@ struct EditSession: Equatable {
   let original: String
   let allowsBlank: Bool
   var text: String
+  var tags: [String] = []
+  var originalTags: [String] = []
   var isSaving = false
+}
+
+struct InputLabels {
+  let read: () -> [String]
+  let write: ([String]) -> Void
 }
 
 enum EditOutcome: Sendable {
@@ -65,6 +72,9 @@ final class ListModel {
   @ObservationIgnored var onPreviewChange: ((Thought?) -> Void)?
 
   let strip: LabelStripModel
+  private(set) var picker: LabelPickerModel?
+  @ObservationIgnored private var pickerReturn: Focus = .input
+  @ObservationIgnored var inputLabels: InputLabels?
   private(set) var entries: [ThoughtEntry] = []
   private(set) var feedback: Feedback?
   private(set) var storageProblem: String? {
@@ -80,6 +90,7 @@ final class ListModel {
       } else {
         isPreviewing = false
         closeMenu()
+        closePicker()
         watchForStorage()
       }
     }
@@ -101,6 +112,7 @@ final class ListModel {
       followsCursor = !isDeselecting
       if !isRevealing { pendingReveal = [] }
       if isMenuOpen, selection.isEmpty { closeMenu() }
+      if picker?.isRows == true, selection.isEmpty { closePicker() }
       settlePreview()
       if isPreviewing { onPreviewChange?(previewThought) }
     }
@@ -110,6 +122,7 @@ final class ListModel {
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var isMenuOpen = false
+  var isPickerOpen: Bool { picker != nil }
   private(set) var isPreviewing = false {
     didSet {
       if isPreviewing != oldValue { onPreviewChange?(isPreviewing ? previewThought : nil) }
@@ -129,7 +142,7 @@ final class ListModel {
       guard focus != oldValue else { return }
       if isPanelShown, !keepsFeedback { endFeedback() }
       if oldValue == .list, focus != .list { isPreviewing = false }
-      if oldValue == .edit { commitEditOnLeave() }
+      if oldValue == .edit, focus != .picker { commitEditOnLeave() }
     }
   }
   var query = "" {
@@ -294,7 +307,7 @@ final class ListModel {
   }
 
   func reveal(_ names: [String]) {
-    guard !names.isEmpty, focus != .edit, focus != .menu else { return }
+    guard !names.isEmpty, focus != .edit, focus != .menu, focus != .picker else { return }
     pendingReveal = names
     settleReveal()
   }
@@ -524,6 +537,15 @@ final class ListModel {
     case .menuClose:
       closeMenu()
       return
+    case .openLabels:
+      openPicker(from: focus)
+      return
+    case .pickerMove(let delta):
+      picker?.moveHighlight(delta)
+      return
+    case .pickerClose:
+      closePicker()
+      return
     case .ignore:
       return
     case .menuRun:
@@ -581,7 +603,7 @@ final class ListModel {
     }
     editing = EditSession(
       name: name, id: thought.id, file: thought.file, version: thought.version, original: text,
-      allowsBlank: allowsBlank, text: text)
+      allowsBlank: allowsBlank, text: text, tags: thought.tags, originalTags: thought.tags)
     focus = .edit
   }
 
@@ -593,6 +615,7 @@ final class ListModel {
 
   private func endEdit() {
     editing = nil
+    if picker?.isEdit == true { dismissPicker(to: .list) }
     if focus == .edit { focus = .list }
     runQueuedSelect()
   }
@@ -648,6 +671,10 @@ final class ListModel {
     }
   }
 
+  func replace(_ thoughts: [Thought]) {
+    for thought in thoughts { replace(thought) }
+  }
+
   private func replace(_ thought: Thought) {
     guard
       let position = entries.firstIndex(where: { $0.fileName == thought.file.lastPathComponent })
@@ -676,7 +703,7 @@ final class ListModel {
 
   @discardableResult
   func fieldDidTakeFocus(_ field: Focus) -> Bool {
-    guard !isMenuOpen || field == .menu else { return false }
+    guard !isMenuOpen || field == .menu, !isPickerOpen || field == .picker else { return false }
     focus = field
     return true
   }
@@ -686,6 +713,63 @@ final class ListModel {
     isMenuOpen = false
     menuQuery = ""
     focus = .list
+  }
+
+  func openInputLabels() {
+    openPicker(from: .input)
+  }
+
+  private func openPicker(from origin: Focus) {
+    guard picker == nil, !isMenuOpen else { return }
+    let target: LabelPickerModel.Target
+    let current: () -> [[String]]
+    var write: ([String]) -> Void = { _ in }
+    switch origin {
+    case .input:
+      guard let inputLabels else { return }
+      target = .input
+      current = { [inputLabels.read()] }
+      write = inputLabels.write
+    case .list:
+      let entries = selectedEntries
+      guard !entries.isEmpty else {
+        tell(String(localized: "Select a thought first"))
+        return
+      }
+      let thoughts = entries.compactMap(\.thought)
+      guard !thoughts.isEmpty else {
+        tell(String(localized: "That file can't be read"))
+        return
+      }
+      target = .rows(thoughts)
+      current = { [weak self] in
+        let latest = Dictionary(
+          (self?.entries ?? []).compactMap { $0.thought.map { ($0.id, $0.tags) } },
+          uniquingKeysWith: { first, _ in first })
+        return thoughts.map { latest[$0.id] ?? $0.tags }
+      }
+    case .edit:
+      guard editing != nil else { return }
+      target = .edit
+      current = { [weak self] in [self?.editing?.tags ?? []] }
+      write = { [weak self] in self?.editing?.tags = $0 }
+    default:
+      return
+    }
+    isPreviewing = false
+    pickerReturn = origin
+    picker = LabelPickerModel(target: target, strip: strip, current: current, write: write)
+    focus = .picker
+  }
+
+  func closePicker() {
+    guard picker != nil else { return }
+    dismissPicker(to: pickerReturn == .edit && editing == nil ? .list : pickerReturn)
+  }
+
+  private func dismissPicker(to back: Focus) {
+    picker = nil
+    focus = back
   }
 
   private func openMenu() {
@@ -735,7 +819,9 @@ final class ListModel {
 
   func panelWillRefocus() {
     now = Date()
-    let gone = focus == .edit && editing == nil || focus == .menu && !isMenuOpen
+    let gone =
+      focus == .edit && editing == nil || focus == .menu && !isMenuOpen
+      || focus == .picker && picker == nil
     if gone { focus = .input }
   }
 
@@ -827,6 +913,7 @@ final class ListModel {
     isPreviewing = false
     isMenuOpen = false
     menuQuery = ""
+    picker = nil
     feedbackTask?.cancel()
     feedbackTask = nil
     if feedback?.kind == .confirmation { feedback = nil }

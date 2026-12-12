@@ -44,6 +44,9 @@ struct ActionBarLayoutTests {
       name: "menu", focus: .menu, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Run", "↵"], ["Close", "esc"]]),
     Case(
+      name: "picker", focus: .picker, hasEntries: true, inputIsEmpty: true, width: 360,
+      hints: [["Check", "↵"], ["Move", "↑↓"], ["Done", "esc"]]),
+    Case(
       name: "search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Select", "↓"], ["Clear", "esc"]]),
     Case(

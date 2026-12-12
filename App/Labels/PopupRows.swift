@@ -1,0 +1,79 @@
+import SwiftUI
+
+enum PopupMetrics {
+  static let width: CGFloat = 236
+  static let rowHeight: CGFloat = 30
+  static let leading: CGFloat = 12
+  static let bottom: CGFloat = 122
+  static let maxRows = 8
+  static let fade: CGFloat = 12
+}
+
+struct PopupRows<Content: View>: View {
+  let rowCount: Int
+  let highlight: Int
+  @ViewBuilder let content: () -> Content
+
+  @State private var offset: CGFloat = 0
+
+  private var listHeight: CGFloat {
+    CGFloat(min(rowCount, PopupMetrics.maxRows)) * PopupMetrics.rowHeight
+  }
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      ScrollView(.vertical, showsIndicators: false) {
+        VStack(spacing: 0) { content() }
+      }
+      .frame(height: listHeight)
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentOffset.y
+      } action: { _, value in
+        offset = value
+      }
+      .mask { fadeMask }
+      .onChange(of: highlight) { _, row in proxy.scrollTo(row) }
+      .onAppear { proxy.scrollTo(highlight) }
+    }
+  }
+
+  private var fadeMask: some View {
+    let top = offset > 1
+    let bottom = offset + listHeight < CGFloat(rowCount) * PopupMetrics.rowHeight - 1
+    return VStack(spacing: 0) {
+      LinearGradient(
+        colors: [top ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+      )
+      .frame(height: PopupMetrics.fade)
+      Color.black
+      LinearGradient(
+        colors: [.black, bottom ? .clear : .black], startPoint: .top, endPoint: .bottom
+      )
+      .frame(height: PopupMetrics.fade)
+    }
+  }
+}
+
+struct PopupCard: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+    content
+      .frame(width: PopupMetrics.width)
+      .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+      }
+      .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
+      .shadow(color: .black.opacity(0.16), radius: 15, y: 10)
+  }
+
+  private var fill: Color {
+    colorScheme == .dark ? Color(white: 0.172) : Color.white
+  }
+}
+
+extension View {
+  func popupCard() -> some View { modifier(PopupCard()) }
+}

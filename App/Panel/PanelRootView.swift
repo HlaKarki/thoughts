@@ -18,6 +18,7 @@ struct PanelRootView: View {
     .background { PanelBackground() }
     .overlay { menuLayer }
     .overlay { suggestionLayer }
+    .overlay { pickerLayer }
     .clipShape(RoundedRectangle(cornerRadius: PanelBackground.cornerRadius, style: .continuous))
     .background {
       KeyRoutingView { stroke in
@@ -33,12 +34,14 @@ struct PanelRootView: View {
       }
     }
     .animation(.easeOut(duration: PanelController.duration), value: list.isMenuOpen)
+    .animation(.easeOut(duration: PanelController.duration), value: list.isPickerOpen)
     .animation(.easeOut(duration: PanelController.duration), value: input.attachment != nil)
     .animation(.easeOut(duration: PanelController.duration), value: input.isDropTargeted)
   }
 
   private var overlay: PanelOverlay {
     if list.isMenuOpen { return .menu }
+    if list.isPickerOpen { return .picker }
     return list.focus == .input && input.suggestion != nil ? .suggestions : .none
   }
 
@@ -58,6 +61,25 @@ struct PanelRootView: View {
           max(
             HashtagPopup.bottom,
             Self.menuBottomInset + inputBoxHeight - InputView.boxHeight + 8))
+      }
+      .transition(.opacity)
+    }
+  }
+
+  @ViewBuilder
+  private var pickerLayer: some View {
+    if let picker = list.picker {
+      ZStack(alignment: .bottomLeading) {
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { list.perform(.pickerClose) }
+        LabelPicker(list: list, picker: picker)
+          .padding(.leading, PopupMetrics.leading)
+          .padding(
+            .bottom,
+            max(
+              PopupMetrics.bottom,
+              Self.menuBottomInset + inputBoxHeight - InputView.boxHeight + 8))
       }
       .transition(.opacity)
     }
