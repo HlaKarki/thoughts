@@ -103,7 +103,7 @@ final class LabelStripModel {
   }
 
   func step(_ delta: Int) {
-    guard isShown else { return }
+    guard isShown, hashPrefix == nil else { return }
     let count = names.count + 1
     let current = selected.count == 1 ? (names.firstIndex(of: selected[0]) ?? -1) + 1 : 0
     let next = ((current + delta) % count + count) % count

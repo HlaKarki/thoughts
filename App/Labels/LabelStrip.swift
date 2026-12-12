@@ -4,6 +4,8 @@ import SwiftUI
 struct LabelStrip: View {
   let strip: LabelStripModel
   @State private var scroll = StripScroll()
+  @State private var frames: [String: CGRect] = [:]
+  @State private var dragging: String?
 
   static let height: CGFloat = 24
   static let fade: CGFloat = 32
@@ -28,14 +30,13 @@ struct LabelStrip: View {
                 }
               )
               .id(name)
-              .draggable(name)
-              .dropDestination(for: String.self) { items, _ in
-                guard let moved = items.first,
-                  let target = strip.names.firstIndex(of: name)
-                else { return false }
-                strip.move(moved, to: target)
-                return true
+              .opacity(dragging == name ? 0.5 : 1)
+              .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(Self.space))
+              } action: {
+                frames[name] = $0
               }
+              .simultaneousGesture(reorder(name))
             }
           }
           .padding(.horizontal, 4)
@@ -55,10 +56,11 @@ struct LabelStrip: View {
         } action: {
           scroll.viewportWidth = $0
         }
+        .coordinateSpace(.named(Self.space))
         .mask { fadeMask }
         .onChange(of: strip.selected) { _, selected in
-          guard let name = selected.last else { return }
-          withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(name, anchor: .center) }
+          let target = selected.last ?? Self.allID
+          withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(target, anchor: .center) }
         }
         .task {
           if let name = strip.selected.last { proxy.scrollTo(name, anchor: .center) }
@@ -69,6 +71,21 @@ struct LabelStrip: View {
   }
 
   private static let allID = "\u{0}all"
+  private static let space = "label-strip"
+
+  private func reorder(_ name: String) -> some Gesture {
+    DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
+      .onChanged { _ in
+        if strip.hashPrefix == nil { dragging = name }
+      }
+      .onEnded { value in
+        defer { dragging = nil }
+        guard strip.hashPrefix == nil,
+          let target = StripReorder.index(at: value.location.x, frames: frames, names: strip.names)
+        else { return }
+        strip.move(name, to: target)
+      }
+  }
 
   private var fadeMask: some View {
     let leading = scroll.offset > 1
@@ -132,4 +149,18 @@ struct StripTab: View {
   }
 
   static let restingColor = Color(red: 0x8A / 255, green: 0x8A / 255, blue: 0x8A / 255)
+}
+
+enum StripReorder {
+  static func index(at x: CGFloat, frames: [String: CGRect], names: [String]) -> Int? {
+    if let hit = names.firstIndex(where: { frames[$0].map { $0.minX <= x && x < $0.maxX } == true })
+    {
+      return hit
+    }
+    let known = names.compactMap { frames[$0] }
+    guard let first = known.first, let last = known.last else { return nil }
+    if x < first.minX { return 0 }
+    if x >= last.maxX { return names.count - 1 }
+    return nil
+  }
 }

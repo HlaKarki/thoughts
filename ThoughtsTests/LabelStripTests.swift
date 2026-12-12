@@ -187,21 +187,25 @@ struct LabelStripTests {
     for focus in [Focus.input, .list, .search] {
       let forward = KeyRouter.command(
         for: KeyStroke(key: .tab, modifiers: .control), focus: focus, overlay: .none,
-        inputIsEmpty: true, hasAttachment: false)
+        inputIsEmpty: true, hasAttachment: false, labelIsSelected: false,
+        hashtagIsActive: false)
       let back = KeyRouter.command(
         for: KeyStroke(key: .tab, modifiers: [.control, .shift]), focus: focus, overlay: .none,
-        inputIsEmpty: true, hasAttachment: false)
+        inputIsEmpty: true, hasAttachment: false, labelIsSelected: false,
+        hashtagIsActive: false)
       #expect(forward == .stepLabel(1))
       #expect(back == .stepLabel(-1))
     }
     #expect(
       KeyRouter.command(
         for: KeyStroke(key: .tab, modifiers: .control), focus: .edit, overlay: .none,
-        inputIsEmpty: true, hasAttachment: false) == nil)
+        inputIsEmpty: true, hasAttachment: false, labelIsSelected: false,
+        hashtagIsActive: false) == nil)
   }
 
   private func scrolledImage(
-    of fixture: ListFixture, appearance: NSAppearance.Name, name: String
+    of fixture: ListFixture, appearance: NSAppearance.Name, name: String,
+    then change: (() -> Void)? = nil
   ) async throws -> NSBitmapImageRep {
     let defaults = try Throwaway.defaults()
     let size = ListSnapshotTests.panelSize
@@ -217,6 +221,10 @@ struct LabelStripTests {
     window.appearance = NSAppearance(named: appearance)
     hosting.layoutSubtreeIfNeeded()
     try await Task.sleep(for: .milliseconds(400))
+    if let change {
+      change()
+      try await Task.sleep(for: .milliseconds(400))
+    }
     hosting.layoutSubtreeIfNeeded()
     let url = try SnapshotRenderer.render(view: hosting, name: name)
     window.contentView = nil
@@ -263,5 +271,87 @@ struct LabelStripTests {
     _ = try ListSnapshotTests.image(
       of: fixture.model, input: fixture.input, appearance: .aqua, name: "strip-hash-light")
     await ListFixture.settle()
+  }
+
+  @Test func hashPrefixFollowsALabelThatAppearsLater() throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix", daysAgo: 2, tags: ["agent"])
+    try fixture.reload()
+    fixture.model.query = "#new fix"
+    #expect(fixture.model.strip.hashPrefix == nil)
+    try fixture.addText("later", daysAgo: 1, tags: ["new"])
+    try fixture.reload()
+    #expect(fixture.model.strip.hashPrefix == "new")
+    #expect(fixture.model.searchText == "fix")
+    #expect(fixture.model.strip.activeNames == ["new"])
+  }
+
+  @Test func stepLabelDoesNothingWhileAHashtagIsActive() throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix", daysAgo: 1, tags: ["agent", "work"])
+    try fixture.reload()
+    fixture.model.query = "#ag"
+    fixture.model.perform(.stepLabel(1))
+    #expect(fixture.model.strip.selected == [])
+    fixture.model.query = ""
+    fixture.model.perform(.stepLabel(1))
+    #expect(fixture.model.strip.selected == ["agent"])
+  }
+
+  @Test func reorderTargetFollowsThePointer() {
+    let names = ["a", "b", "c"]
+    let frames: [String: CGRect] = [
+      "a": CGRect(x: 0, y: 0, width: 50, height: 24),
+      "b": CGRect(x: 50, y: 0, width: 50, height: 24),
+      "c": CGRect(x: 100, y: 0, width: 50, height: 24),
+    ]
+    #expect(StripReorder.index(at: 60, frames: frames, names: names) == 1)
+    #expect(StripReorder.index(at: -20, frames: frames, names: names) == 0)
+    #expect(StripReorder.index(at: 400, frames: frames, names: names) == 2)
+    #expect(StripReorder.index(at: 10, frames: [:], names: names) == nil)
+  }
+
+  @Test func stripRegistersNoDropTypeSoPanelDropsStillSave() async throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix", daysAgo: 1, tags: ["agent", "work"])
+    try fixture.reload()
+    let defaults = try Throwaway.defaults()
+    let hosting = NSHostingView(
+      rootView: PanelRootView(
+        preferences: Preferences(defaults: defaults), list: fixture.model, input: fixture.input))
+    hosting.frame = CGRect(origin: .zero, size: ListSnapshotTests.panelSize)
+    let window = NSWindow(
+      contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+    window.contentView = DropDestinationView(content: hosting)
+    hosting.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(300))
+    let registered = PanelHarness.views(of: NSView.self, in: hosting)
+      .filter { !$0.registeredDraggedTypes.isEmpty && !($0 is NSTextView) }
+    #expect(registered.isEmpty)
+    #expect(hosting.registeredDraggedTypes.isEmpty)
+    window.contentView = nil
+
+    let board = Throwaway.pasteboard()
+    board.clearContents()
+    board.setString("dragged in from another app", forType: .string)
+    #expect(fixture.input.drop(board))
+    await ListFixture.settle()
+    try fixture.reload()
+    #expect(
+      fixture.model.entries.contains {
+        $0.thought?.content == .text("dragged in from another app")
+      })
+  }
+
+  @Test func stripScrollsBackToAll() async throws {
+    let fixture = try ListFixture()
+    for number in 1...15 {
+      try fixture.addText("Thought \(number)", daysAgo: Double(number), tags: ["label\(number)"])
+    }
+    try fixture.reload()
+    fixture.model.strip.select("label12")
+    _ = try await scrolledImage(
+      of: fixture, appearance: .aqua, name: "strip-all-light",
+      then: { fixture.model.strip.select(nil) })
   }
 }

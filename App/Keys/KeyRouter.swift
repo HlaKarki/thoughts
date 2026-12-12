@@ -3,7 +3,7 @@ import SwiftUI
 enum KeyRouter {
   static func command(
     for press: KeyStroke, focus: Focus, overlay: PanelOverlay, inputIsEmpty: Bool,
-    hasAttachment: Bool, labelIsSelected: Bool = false, hashtagIsActive: Bool = false
+    hasAttachment: Bool, labelIsSelected: Bool, hashtagIsActive: Bool
   ) -> KeyCommand? {
     let focus = overlay == .menu ? .menu : focus
     let modifiers = press.modifiers

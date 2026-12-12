@@ -136,7 +136,7 @@ final class ListModel {
     didSet {
       guard query != oldValue else { return }
       pendingReveal = []
-      strip.hashPrefix = HashtagToken.searchPrefix(in: query, names: strip.names)?.prefix
+      syncHashPrefix()
       scheduleSearch()
     }
   }
@@ -243,6 +243,10 @@ final class ListModel {
     return String(localized: "No thoughts in \(strip.activeNames.joined(separator: ", "))")
   }
 
+  private func syncHashPrefix() {
+    strip.hashPrefix = HashtagToken.searchPrefix(in: query, names: strip.names)?.prefix
+  }
+
   func noteSaved(_ file: URL) {
     strip.holdVisible([file.lastPathComponent])
   }
@@ -338,6 +342,7 @@ final class ListModel {
       let before = visible.map(\.fileName)
       entries = try index.entries(includeCleared: true)
       strip.refresh(from: entries)
+      syncHashPrefix()
       strip.holdVisible(before)
       settlePending()
       now = Date()
