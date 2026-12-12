@@ -178,14 +178,14 @@ public struct StorageLocation: Sendable {
   }
 
   func updateSettings(_ change: (inout [String: Any]) -> Void) throws {
+    let version = (try? AtomicFile.info(at: settingsFile))?.version
     var settings = try readSettings()
     change(&settings)
     do {
       let data = try JSONSerialization.data(
         withJSONObject: settings, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
       try Self.createFolder(supportFolder)
-      let target: AtomicFile.Target =
-        (try? AtomicFile.info(at: settingsFile)).map { .replacing($0.version) } ?? .new
+      let target: AtomicFile.Target = version.map { .replacing($0) } ?? .new
       try AtomicFile.write(data, to: settingsFile, target: target)
     } catch let error as ThoughtsError {
       throw error
