@@ -30,6 +30,7 @@ enum TagLineLayout {
 
 struct TagLine: View {
   let tags: [String]
+  var selected = false
 
   var body: some View {
     GeometryReader { proxy in
@@ -39,9 +40,9 @@ struct TagLine: View {
         plusWidth: { TagLineLayout.width(of: "+\($0)") })
       HStack(spacing: TagLineLayout.gap) {
         ForEach(Array(tags.prefix(shown).enumerated()), id: \.offset) { _, name in
-          Tag(text: name)
+          Tag(text: name, selected: selected)
         }
-        if shown < tags.count { Tag(text: "+\(tags.count - shown)") }
+        if shown < tags.count { Tag(text: "+\(tags.count - shown)", selected: selected) }
       }
       .frame(width: proxy.size.width, alignment: .leading)
     }
@@ -53,6 +54,7 @@ struct TagLine: View {
 
 private struct Tag: View {
   let text: String
+  let selected: Bool
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -73,7 +75,8 @@ private struct Tag: View {
           .fill(
             colorScheme == .dark
               ? Color.white.opacity(0.08)
-              : Color(red: 0xEE / 255, green: 0xEE / 255, blue: 0xEE / 255))
+              : selected ? Color.white : Color(red: 0xEE / 255, green: 0xEE / 255, blue: 0xEE / 255)
+          )
       )
       .fixedSize(horizontal: true, vertical: false)
   }
