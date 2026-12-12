@@ -19,7 +19,10 @@ enum LabelNameResult: Equatable {
 @Observable
 final class LabelNameModel {
   let mode: LabelNameMode
-  var text: String
+  var text: String {
+    didSet { if text != oldValue { armed = false } }
+  }
+  private(set) var armed = false
 
   @ObservationIgnored private let strip: LabelStripModel
 
@@ -61,6 +64,10 @@ final class LabelNameModel {
       return .done
     case .rename(let from):
       if text == from { return .done }
+      if clash != nil, !armed {
+        armed = true
+        return .stay
+      }
       return .edit(.rename(from: from, to: clash ?? text))
     }
   }

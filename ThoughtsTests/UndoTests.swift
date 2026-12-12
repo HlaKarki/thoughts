@@ -782,6 +782,13 @@ extension UndoTests {
         == "Renamed \u{201C}Agent\u{201D} to \u{201C}bots\u{201D} in 3 thoughts. Press ⌘Z to undo.")
     rig.actions.undoManager.undo()
     #expect(try Self.stored(rig).map(\.tags) == [["Agent"], ["agent", "x"], ["agent"]])
+    #expect(model.strip.names == ["x", "Agent"])
+    #expect(model.strip.selected == ["Agent"])
+    #expect(try Self.order(rig) == ["x", "Agent"])
+    rig.actions.undoManager.redo()
+    #expect(model.strip.names == ["x", "bots"])
+    #expect(model.strip.selected == ["bots"])
+    #expect(try Self.order(rig) == ["x", "bots"])
   }
 
   @Test func renamingOnlyTheCasingRewritesWithoutAsking() async throws {
@@ -814,7 +821,25 @@ extension UndoTests {
     #expect(model.nameField?.note == "work exists. Press ↵ to merge.")
     model.perform(.nameSubmit)
     await rig.actions.pending?.value
+    #expect(model.nameField != nil)
+    #expect(try Self.stored(rig).map(\.tags) == [["agent", "work"], ["agent"], ["work"]])
+    model.nameField?.text = "Wor"
+    model.nameField?.text = "Work"
+    model.perform(.nameSubmit)
+    #expect(model.nameField != nil)
+    #expect(try Self.stored(rig).map(\.tags) == [["agent", "work"], ["agent"], ["work"]])
+    model.perform(.nameSubmit)
+    await rig.actions.pending?.value
     #expect(try Self.stored(rig).map(\.tags) == [["work"], ["work"], ["work"]])
+    #expect(model.strip.names == ["work"])
+    #expect(model.strip.selected == [])
+    #expect(try Self.order(rig) == ["work"])
+    rig.actions.undoManager.undo()
+    #expect(try Self.stored(rig).map(\.tags) == [["agent", "work"], ["agent"], ["work"]])
+    #expect(model.strip.names == ["agent", "work"])
+    #expect(model.strip.selected == ["agent"])
+    #expect(try Self.order(rig) == ["agent", "work"])
+    rig.actions.undoManager.redo()
     #expect(model.strip.names == ["work"])
     #expect(model.strip.selected == [])
     #expect(try Self.order(rig) == ["work"])
@@ -841,6 +866,13 @@ extension UndoTests {
         == "Deleted \u{201C}agent\u{201D} from 2 thoughts. Press ⌘Z to undo.")
     rig.actions.undoManager.undo()
     #expect(try Self.stored(rig).map(\.tags) == [["agent", "home"], ["Agent"]])
+    #expect(model.strip.names == ["home", "agent"])
+    #expect(model.strip.selected == ["agent"])
+    #expect(try Self.order(rig) == ["home", "agent"])
+    rig.actions.undoManager.redo()
+    #expect(model.strip.names == ["home"])
+    #expect(model.strip.selected == [])
+    #expect(try Self.order(rig) == ["home"])
   }
 
   @Test func newLabelFromMenuHasNoThoughts() async throws {
@@ -939,5 +971,87 @@ extension UndoTests {
     model.perform(.deleteLabel("agent"))
     await rig.actions.pending?.value
     #expect(model.feedback?.text == "Deleted from 1 thought, skipped 1")
+  }
+
+  @Test func aLiveReloadMidRunDoesNotBringBackTheOldName() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    try rig.fixture.reload()
+    model.perform(.renameLabel("agent"))
+    model.nameField?.text = "bots"
+    model.perform(.nameSubmit)
+    model.strip.refresh(from: model.entries)
+    #expect(model.strip.names == ["bots"])
+    #expect(try Self.order(rig) == ["bots"])
+    await rig.actions.pending?.value
+    try rig.fixture.reload()
+    #expect(model.strip.names == ["bots"])
+    #expect(try Self.order(rig) == ["bots"])
+  }
+
+  @Test func aSkippedFileThatStillCarriesTheOldNameKeepsItInTheStrip() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    try rig.fixture.reload()
+    try Data("---\nid: [\ntags: [agent]\n---\nbroken".utf8).write(
+      to: rig.fixture.folder.appendingPathComponent("broken.md"))
+    await Self.rename(rig, "agent", to: "bots")
+    #expect(model.strip.names == ["bots", "agent"])
+    #expect(try Self.order(rig) == ["bots", "agent"])
+  }
+
+  @Test func onlyFrontMatterTagsCountAsSkipped() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    try rig.fixture.reload()
+    try Data("---\nid: [\ntags: [\"agents\", reagent]\n---\nthe agent body".utf8).write(
+      to: rig.fixture.folder.appendingPathComponent("broken.md"))
+    await Self.rename(rig, "agent", to: "bots")
+    #expect(model.feedback?.text.hasPrefix("Renamed ") == true)
+    #expect(model.feedback?.text.contains("skipped") == false)
+  }
+
+  @Test func aFailedRunPutsTheStripBack() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    try rig.fixture.reload()
+    model.strip.select("agent")
+    model.perform(.deleteLabel("agent"))
+    try FileManager.default.removeItem(at: rig.fixture.folder)
+    await rig.actions.pending?.value
+    #expect(model.strip.names == ["agent"])
+    #expect(model.strip.selected == ["agent"])
+    #expect(try Self.order(rig) == ["agent"])
+  }
+
+  @Test func deletingAndRenamingALabelWithNoThoughtsIsStillOneUndoStep() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    model.strip.add("ideas")
+    model.perform(.deleteLabel("ideas"))
+    await rig.actions.pending?.value
+    #expect(model.strip.names == [])
+    #expect(
+      model.feedback?.text == "Deleted \u{201C}ideas\u{201D} from 0 thoughts. Press ⌘Z to undo.")
+    rig.actions.undoManager.undo()
+    #expect(model.strip.names == ["ideas"])
+    #expect(try Self.order(rig) == ["ideas"])
+    await Self.rename(rig, "ideas", to: "plans")
+    #expect(model.strip.names == ["plans"])
+    #expect(
+      model.feedback?.text
+        == "Renamed \u{201C}ideas\u{201D} to \u{201C}plans\u{201D} in 0 thoughts. Press ⌘Z to undo."
+    )
+    rig.actions.undoManager.undo()
+    #expect(model.strip.names == ["ideas"])
   }
 }

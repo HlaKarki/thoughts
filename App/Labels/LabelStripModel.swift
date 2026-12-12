@@ -15,6 +15,11 @@ struct LabelStripStore {
   }
 }
 
+struct StripState: Sendable, Equatable {
+  var names: [String]
+  var selected: [String]
+}
+
 @MainActor
 @Observable
 final class LabelStripModel {
@@ -35,6 +40,7 @@ final class LabelStripModel {
   @ObservationIgnored var onFailure: (String) -> Void
   @ObservationIgnored var onSelectionChange: () -> Void = {}
   @ObservationIgnored private var hasLoaded = false
+  @ObservationIgnored private var suppressed: Set<String> = []
 
   init(
     names: [String] = [], store: LabelStripStore? = nil,
@@ -79,12 +85,31 @@ final class LabelStripModel {
       hasLoaded = true
     }
     let found = entries.compactMap { $0.thought?.tags }
-    let next = LabelCatalog.strip(saved: saved, found: found)
+    let next = LabelCatalog.strip(saved: saved, found: found).filter {
+      !suppressed.contains(LabelRules.key($0))
+    }
     if next != saved { persist(next) }
     if next != names { names = next }
     let known = Set(next.map(LabelRules.key))
     let kept = selected.filter { known.contains(LabelRules.key($0)) }
     if kept != selected { selected = kept }
+  }
+
+  var state: StripState { StripState(names: names, selected: selected) }
+
+  func restore(_ state: StripState) {
+    selected = state.selected
+    guard state.names != names else { return }
+    names = state.names
+    persist(state.names)
+  }
+
+  func suppress(_ name: String) {
+    suppressed.insert(LabelRules.key(name))
+  }
+
+  func releaseSuppressed() {
+    suppressed = []
   }
 
   func select(_ name: String?) {

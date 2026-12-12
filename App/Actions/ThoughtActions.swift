@@ -269,6 +269,8 @@ final class ThoughtActions {
   ) {
     guard let store = makeStore() else { return }
     let shown = list.visible.map(\.fileName)
+    let before = list.strip.state
+    if !Self.isCasingOnly(edit) { list.strip.suppress(label) }
     list.strip.apply(edit)
     list.strip.holdVisible(shown)
     run(
@@ -287,7 +289,11 @@ final class ThoughtActions {
                 id: fresh.id, file: fresh.file, expected: fresh.version, change: .tags(tags)))
           case .malformed(let file, _):
             let text = try? String(contentsOf: file, encoding: .utf8)
-            if text?.range(of: label, options: .caseInsensitive) != nil { unreadable += 1 }
+            let wanted = LabelRules.key(label)
+            if Self.frontMatterTags(in: text ?? "").contains(where: { LabelRules.key($0) == wanted }
+            ) {
+              unreadable += 1
+            }
           }
         }
         let outcome = try store.amendEach(amendments)
@@ -302,17 +308,51 @@ final class ThoughtActions {
             skipped: unreadable + outcome.skipped.count))
       },
       store: store,
-      rollback: { _ in },
+      rollback: { [list] _ in
+        list.strip.releaseSuppressed()
+        list.strip.restore(before)
+      },
       finish: { [self] result in
+        list.strip.releaseSuppressed()
+        if result.skipped > 0, !Self.isCasingOnly(edit) { list.strip.add(label) }
         list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
-        if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
+        record(.folder(result.reversals, restoring: before, then: list.strip.state))
         folderChip(edit, applied: result.applied.count, skipped: result.skipped)
       })
   }
 
+  private static func isCasingOnly(_ edit: LabelEdit) -> Bool {
+    if case .rename(let from, let to) = edit { return LabelRules.key(from) == LabelRules.key(to) }
+    return false
+  }
+
+  nonisolated static func frontMatterTags(in text: String) -> [String] {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    guard lines.first == "---" else { return [] }
+    var found: [String] = []
+    var inTags = false
+    for line in lines.dropFirst() {
+      if line == "---" { break }
+      if line.hasPrefix("tags:") {
+        inTags = true
+        found += tokens(of: String(line.dropFirst(5)))
+      } else if inTags, line.trimmingCharacters(in: .whitespaces).hasPrefix("-") {
+        found += tokens(of: line.trimmingCharacters(in: .whitespaces).dropFirst())
+      } else {
+        inTags = false
+      }
+    }
+    return found
+  }
+
+  private nonisolated static func tokens(of text: some StringProtocol) -> [String] {
+    text.split(separator: ",").map {
+      $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t[]\"'"))
+    }.filter { !$0.isEmpty }
+  }
+
   private func folderChip(_ edit: LabelEdit, applied: Int, skipped: Int) {
-    guard applied > 0 || skipped > 0 else { return }
     let thoughts =
       applied == 1 ? String(localized: "1 thought") : String(localized: "\(applied) thoughts")
     switch edit {
