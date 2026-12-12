@@ -55,7 +55,8 @@ struct ThoughtListView: View {
         ThoughtRow(
           thought: thought, time: time, selected: selected, hovered: hovered,
           terms: model.isSearching ? model.searchTerms : nil,
-          imageExcerpt: model.imageExcerpts[thought.id.rawValue]
+          imageExcerpt: model.imageExcerpts[thought.id.rawValue],
+          hiddenLabels: Set(model.strip.activeNames.map(LabelRules.key))
         )
         .onDrag { model.dragProvider(for: thought) }
       case .malformed(let file, let reason):
