@@ -8,6 +8,10 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 - Labels: make your own, give them to thoughts as you save or later, and pick one in the strip to see only those thoughts.
 
+### Changed
+
+- After this update, search reads the text in your screenshots again once, so screenshot text may take a moment to show up in results.
+
 ## 1.3.0 (2026-12-07)
 
 ### Added
