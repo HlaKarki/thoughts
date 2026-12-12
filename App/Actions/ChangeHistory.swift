@@ -44,7 +44,7 @@ enum HistoryStep: Sendable {
   case trash([URL])
   case amend([Reversal])
   case amendEach([Reversal])
-  case folder([Reversal], restoring: StripState, then: StripState)
+  case folder([Reversal], restoring: StripOp, then: StripOp)
 }
 
 enum HistoryDirection {
@@ -147,8 +147,8 @@ extension ThoughtActions {
         let flipped = current.compactMap { reversal in
           landed[reversal.id].map { reversal.flipped(at: $0.version) }
         }
-        record(.folder(flipped, restoring: then, then: restoring))
-        list.strip.restore(restoring)
+        let inverse = list.strip.perform(restoring)
+        record(.folder(flipped, restoring: then, then: inverse))
         let names = outcome.applied.map { $0.file.lastPathComponent }
         list.strip.holdVisible(names)
         list.replace(outcome.applied)

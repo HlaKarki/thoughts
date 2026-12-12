@@ -411,4 +411,50 @@ struct LabelManagementTests {
     #expect(none.filter(own).map(\.title) == ["New label…"])
     #expect(!ActionCatalog.items(for: [thought]).contains(where: own))
   }
+
+  @Test func suppressionIsPerKeyAndCounted() throws {
+    let strip = LabelStripModel(names: ["keep"])
+    let old = thoughtEntry("a", tags: ["agent", "work", "keep"])
+    strip.suppress("agent")
+    strip.suppress("work")
+    strip.release("agent")
+    strip.refresh(from: [old])
+    #expect(strip.names == ["keep", "agent"])
+    strip.suppress("agent")
+    strip.suppress("agent")
+    strip.release("agent")
+    strip.refresh(from: [old])
+    #expect(strip.names == ["keep"])
+    strip.release("agent")
+    strip.release("work")
+    strip.refresh(from: [old])
+    #expect(strip.names == ["keep", "agent", "work"])
+  }
+
+  @Test func rollingBackOneEditKeepsTheOther() {
+    let strip = LabelStripModel(names: ["a", "b", "c"])
+    let first = strip.apply(.rename(from: "a", to: "x"))
+    strip.apply(.delete("b"))
+    if let first { strip.perform(first) }
+    #expect(strip.names == ["a", "c"])
+  }
+
+  @Test func undoingADeleteReinsertsAtTheOldIndexAndSelection() {
+    let strip = LabelStripModel(names: ["a", "b", "c"])
+    strip.select("b")
+    let back = strip.apply(.delete("b"))
+    strip.move("c", to: 0)
+    #expect(strip.names == ["c", "a"])
+    if let back { strip.perform(back) }
+    #expect(strip.names == ["c", "b", "a"])
+    #expect(strip.selected == ["b"])
+  }
+
+  private func thoughtEntry(_ name: String, tags: [String]) -> ThoughtEntry {
+    .thought(
+      Thought(
+        id: ThoughtID(rawValue: name)!, created: ListFixture.now, content: .text(name), tags: tags,
+        file: URL(fileURLWithPath: "/tmp/\(name).md"),
+        version: FileVersion(modified: ListFixture.now, size: 1)))
+  }
 }

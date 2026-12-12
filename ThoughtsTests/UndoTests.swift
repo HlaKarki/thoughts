@@ -1054,4 +1054,51 @@ extension UndoTests {
     rig.actions.undoManager.undo()
     #expect(model.strip.names == ["ideas"])
   }
+
+  @Test func undoKeepsLabelsMadeAfterTheRename() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    model.strip.add("x")
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    try rig.fixture.reload()
+    await Self.rename(rig, "agent", to: "bots")
+    model.strip.add("ideas")
+    model.strip.move("ideas", to: 0)
+    rig.actions.undoManager.undo()
+    #expect(model.strip.names == ["ideas", "x", "agent"])
+    #expect(try Self.order(rig) == ["ideas", "x", "agent"])
+    rig.actions.undoManager.redo()
+    #expect(model.strip.names == ["ideas", "x", "bots"])
+  }
+
+  @Test func twoRelabelsInFlightKeepTheirOwnSuppression() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent", "work"])
+    try rig.fixture.reload()
+    model.perform(.renameLabel("agent"))
+    model.nameField?.text = "bots"
+    model.perform(.nameSubmit)
+    model.perform(.deleteLabel("work"))
+    model.strip.refresh(from: model.entries)
+    #expect(model.strip.names == ["bots"])
+    await rig.actions.pending?.value
+    try rig.fixture.reload()
+    #expect(model.strip.names == ["bots"])
+    #expect(try Self.order(rig) == ["bots"])
+  }
+
+  @Test func aMalformedFileWithWindowsLineEndingsStillCountsAsSkipped() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    try rig.fixture.reload()
+    try Data("--- \r\nid: [\r\ntags: [agent]\r\n---\r\nbroken".utf8).write(
+      to: rig.fixture.folder.appendingPathComponent("broken.md"))
+    await Self.rename(rig, "agent", to: "bots")
+    #expect(model.feedback?.text == "Renamed in 1 thought, skipped 1")
+  }
 }

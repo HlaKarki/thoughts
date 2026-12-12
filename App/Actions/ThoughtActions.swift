@@ -269,9 +269,15 @@ final class ThoughtActions {
   ) {
     guard let store = makeStore() else { return }
     let shown = list.visible.map(\.fileName)
-    let before = list.strip.state
-    if !Self.isCasingOnly(edit) { list.strip.suppress(label) }
-    list.strip.apply(edit)
+    let suppressing = !Self.isCasingOnly(edit)
+    if suppressing { list.strip.suppress(label) }
+    let inverse = list.strip.apply(edit)
+    let forward: StripOp
+    switch edit {
+    case .rename(let from, let to): forward = .rename(from: from, to: to)
+    case .delete(let name): forward = .delete(name)
+    case .set: return
+    }
     list.strip.holdVisible(shown)
     run(
       { store in
@@ -309,15 +315,15 @@ final class ThoughtActions {
       },
       store: store,
       rollback: { [list] _ in
-        list.strip.releaseSuppressed()
-        list.strip.restore(before)
+        if suppressing { list.strip.release(label) }
+        if let inverse { list.strip.perform(inverse) }
       },
       finish: { [self] result in
-        list.strip.releaseSuppressed()
+        if suppressing { list.strip.release(label) }
         if result.skipped > 0, !Self.isCasingOnly(edit) { list.strip.add(label) }
         list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
-        record(.folder(result.reversals, restoring: before, then: list.strip.state))
+        if let inverse { record(.folder(result.reversals, restoring: inverse, then: forward)) }
         folderChip(edit, applied: result.applied.count, skipped: result.skipped)
       })
   }
@@ -328,12 +334,13 @@ final class ThoughtActions {
   }
 
   nonisolated static func frontMatterTags(in text: String) -> [String] {
-    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-    guard lines.first == "---" else { return [] }
+    let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(
+      String.init)
+    guard lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "---" else { return [] }
     var found: [String] = []
     var inTags = false
     for line in lines.dropFirst() {
-      if line == "---" { break }
+      if line.trimmingCharacters(in: .whitespaces) == "---" { break }
       if line.hasPrefix("tags:") {
         inTags = true
         found += tokens(of: String(line.dropFirst(5)))

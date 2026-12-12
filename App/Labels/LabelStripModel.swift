@@ -15,9 +15,10 @@ struct LabelStripStore {
   }
 }
 
-struct StripState: Sendable, Equatable {
-  var names: [String]
-  var selected: [String]
+enum StripOp: Sendable, Equatable {
+  case rename(from: String, to: String)
+  case delete(String)
+  case insert(String, at: Int, selected: Bool)
 }
 
 @MainActor
@@ -40,7 +41,7 @@ final class LabelStripModel {
   @ObservationIgnored var onFailure: (String) -> Void
   @ObservationIgnored var onSelectionChange: () -> Void = {}
   @ObservationIgnored private var hasLoaded = false
-  @ObservationIgnored private var suppressed: Set<String> = []
+  @ObservationIgnored private var suppressed: [String: Int] = [:]
 
   init(
     names: [String] = [], store: LabelStripStore? = nil,
@@ -86,7 +87,7 @@ final class LabelStripModel {
     }
     let found = entries.compactMap { $0.thought?.tags }
     let next = LabelCatalog.strip(saved: saved, found: found).filter {
-      !suppressed.contains(LabelRules.key($0))
+      suppressed[LabelRules.key($0), default: 0] == 0
     }
     if next != saved { persist(next) }
     if next != names { names = next }
@@ -95,21 +96,14 @@ final class LabelStripModel {
     if kept != selected { selected = kept }
   }
 
-  var state: StripState { StripState(names: names, selected: selected) }
-
-  func restore(_ state: StripState) {
-    selected = state.selected
-    guard state.names != names else { return }
-    names = state.names
-    persist(state.names)
-  }
-
   func suppress(_ name: String) {
-    suppressed.insert(LabelRules.key(name))
+    suppressed[LabelRules.key(name), default: 0] += 1
   }
 
-  func releaseSuppressed() {
-    suppressed = []
+  func release(_ name: String) {
+    let key = LabelRules.key(name)
+    guard let count = suppressed[key] else { return }
+    suppressed[key] = count > 1 ? count - 1 : nil
   }
 
   func select(_ name: String?) {
@@ -138,43 +132,76 @@ final class LabelStripModel {
     persist(names)
   }
 
-  func apply(_ edit: LabelEdit) {
+  @discardableResult
+  func apply(_ edit: LabelEdit) -> StripOp? {
     switch edit {
     case .set(_, let add, _):
       for name in add { self.add(name) }
+      return nil
     case .rename(let from, let to):
-      rename(from, to: to)
+      return perform(.rename(from: from, to: to))
     case .delete(let name):
-      remove(name)
+      return perform(.delete(name))
     }
   }
 
-  private func rename(_ from: String, to: String) {
+  @discardableResult
+  func perform(_ op: StripOp) -> StripOp {
+    switch op {
+    case .rename(let from, let to): rename(from, to: to)
+    case .delete(let name): remove(name)
+    case .insert(let name, let index, let isSelected): insert(name, at: index, selected: isSelected)
+    }
+  }
+
+  private func rename(_ from: String, to: String) -> StripOp {
     let fromKey = LabelRules.key(from)
     let toKey = LabelRules.key(to)
     guard let index = names.firstIndex(where: { LabelRules.key($0) == fromKey }) else {
       add(to)
-      return
+      return .rename(from: to, to: from)
     }
+    let stored = names[index]
     var next = names
+    let inverse: StripOp
     if fromKey != toKey, names.contains(where: { LabelRules.key($0) == toKey }) {
+      let wasSelected = selected.contains { LabelRules.key($0) == fromKey }
       next.remove(at: index)
       selected = selected.filter { LabelRules.key($0) != fromKey }
+      inverse = .insert(stored, at: index, selected: wasSelected)
     } else {
       next[index] = to
       selected = selected.map { LabelRules.key($0) == fromKey ? to : $0 }
+      inverse = .rename(from: to, to: stored)
     }
     names = next
     persist(next)
+    return inverse
   }
 
-  private func remove(_ name: String) {
+  private func remove(_ name: String) -> StripOp {
     let key = LabelRules.key(name)
+    let index = names.firstIndex { LabelRules.key($0) == key }
+    let wasSelected = selected.contains { LabelRules.key($0) == key }
+    let stored = index.map { names[$0] } ?? name
     let next = names.filter { LabelRules.key($0) != key }
     selected = selected.filter { LabelRules.key($0) != key }
-    guard next != names else { return }
+    if next != names {
+      names = next
+      persist(next)
+    }
+    return .insert(stored, at: index ?? names.count, selected: wasSelected)
+  }
+
+  private func insert(_ name: String, at index: Int, selected isSelected: Bool) -> StripOp {
+    let key = LabelRules.key(name)
+    guard !names.contains(where: { LabelRules.key($0) == key }) else { return .delete(name) }
+    var next = names
+    next.insert(name, at: min(max(index, 0), next.count))
     names = next
     persist(next)
+    if isSelected { selected.append(name) }
+    return .delete(name)
   }
 
   func step(_ delta: Int) {
