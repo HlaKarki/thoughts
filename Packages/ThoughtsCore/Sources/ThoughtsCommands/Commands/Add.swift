@@ -57,10 +57,13 @@ struct AddCommand: EnvironmentCommand {
     }
     let (store, index, sync) = try environment.open()
     _ = try sync.reconcile(nil)
-    let known = try index.entries(includeCleared: true).flatMap { entry -> [String] in
-      guard case .thought(let thought) = entry else { return [] }
-      return thought.tags
-    }
+    let saved = (try? LabelCatalog(location: environment.location).order(for: store.folder)) ?? []
+    let known =
+      saved
+      + (try index.entries(includeCleared: true).flatMap { entry -> [String] in
+        guard case .thought(let thought) = entry else { return [] }
+        return thought.tags
+      })
     new.tags = LabelRules.unique(input.labels.map { LabelRules.canonical($0, among: known) })
     return (try store.add(new), store)
   }

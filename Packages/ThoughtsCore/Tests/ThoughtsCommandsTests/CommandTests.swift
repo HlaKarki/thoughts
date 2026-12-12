@@ -432,3 +432,13 @@ private func decodeRecords(_ text: String) throws -> [ThoughtRecord] {
   await scratch.run("list", "--label", "agent", "--all", "--json")
   #expect(Set(try decodeRecords(scratch.out.text).map(\.text)) == ["a", "c"])
 }
+
+@Test func addTakesCasingFromSavedLabelsWithoutWritingSettings() async throws {
+  let scratch = Scratch()
+  try LabelCatalog(location: scratch.location).setOrder(["Agent"], for: scratch.folder)
+  let before = try Data(contentsOf: scratch.location.settingsFile)
+  #expect(await scratch.run("add", "x", "--label", "agent", "--json") == 0)
+  let added = try #require(try decodeRecords("[" + scratch.out.text + "]").first)
+  #expect(added.labels == ["Agent"])
+  #expect(try Data(contentsOf: scratch.location.settingsFile) == before)
+}
