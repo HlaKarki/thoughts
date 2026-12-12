@@ -325,8 +325,6 @@ struct ActionFeedbackTests {
     #expect(model.feedback?.text == "Select a thought first")
     model.perform(.preview)
     #expect(model.feedback?.text == "Select a thought first")
-    model.perform(.actionsMenu)
-    #expect(model.feedback?.text == "Select a thought first")
     model.selection = [first.file.lastPathComponent, second.file.lastPathComponent]
     model.perform(.edit)
     #expect(model.feedback?.text == "Select one thought to edit")

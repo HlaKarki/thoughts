@@ -94,7 +94,9 @@ struct ListModelTests {
     var forwarded: [KeyCommand] = []
     fixture.model.onCommand = { forwarded.append($0) }
     fixture.model.perform(.actionsMenu)
-    #expect(!fixture.model.isMenuOpen)
+    #expect(fixture.model.isMenuOpen)
+    #expect(fixture.model.menuItems.map(\.id) == ["newLabel"])
+    fixture.model.perform(.menuClose)
     fixture.model.select(thought.file.lastPathComponent, extend: false)
     fixture.model.perform(.actionsMenu)
     #expect(fixture.model.isMenuOpen)
