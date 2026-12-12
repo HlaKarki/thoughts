@@ -73,9 +73,7 @@ final class LabelPickerModel {
 
   var items: [PickerItem] {
     let held = current().map { Set($0.map(LabelRules.key)) }
-    let shown = strip.names.filter {
-      query.isEmpty || $0.range(of: query, options: .caseInsensitive) != nil
-    }
+    let shown = LabelRules.ranked(strip.names, matching: query, includingSubstrings: true)
     var result = shown.map { name in
       let key = LabelRules.key(name)
       let having = held.filter { $0.contains(key) }.count

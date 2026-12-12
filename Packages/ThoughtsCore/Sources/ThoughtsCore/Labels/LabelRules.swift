@@ -45,6 +45,27 @@ public enum LabelRules {
     return known.first { key($0) == wanted } ?? name
   }
 
+  public static func ranked(
+    _ names: [String], matching query: String, includingSubstrings: Bool
+  ) -> [String] {
+    let wanted = key(query)
+    guard !wanted.isEmpty else { return names }
+    var exact: [String] = []
+    var prefix: [String] = []
+    var inside: [String] = []
+    for name in names {
+      let folded = key(name)
+      if folded == wanted {
+        exact.append(name)
+      } else if folded.hasPrefix(wanted) {
+        prefix.append(name)
+      } else if includingSubstrings, folded.contains(wanted) {
+        inside.append(name)
+      }
+    }
+    return exact + prefix + inside
+  }
+
   public static func unique(_ names: [String]) -> [String] {
     var seen: Set<String> = []
     return names.filter { seen.insert(key($0)).inserted }
