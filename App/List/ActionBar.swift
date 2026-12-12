@@ -82,14 +82,14 @@ struct ActionBar: View {
       }
       return [Hint(label: "Select", key: "↓"), Hint(label: "Clear", key: "esc")]
     case .input:
-      if hasAttachment {
-        return [Hint(label: "Add", key: "↵"), Hint(label: "Remove image", key: "esc")]
-      }
       if suggestion {
         return [
           Hint(label: "Pick", key: "⇥"), Hint(label: "Move", key: "↑↓"),
           Hint(label: "Save as typed", key: "↵"),
         ]
+      }
+      if hasAttachment {
+        return [Hint(label: "Add", key: "↵"), Hint(label: "Remove image", key: "esc")]
       }
       var hints: [Hint] = []
       if inputIsEmpty {

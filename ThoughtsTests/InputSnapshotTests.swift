@@ -193,4 +193,21 @@ struct InputSnapshotTests {
     #expect(SnapshotTests.colorCount(of: open) != SnapshotTests.colorCount(of: closed))
     await ListFixture.settle()
   }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func hashtagPopupScrollsPastEightRows(_ appearance: NSAppearance.Name) async throws {
+    let suffix = appearance == .aqua ? "light" : "dark"
+    let fixture = try ListFixture()
+    defer { withExtendedLifetime(fixture) {} }
+    for number in 1...12 { fixture.model.strip.add("agent-\(number)") }
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    #expect(fixture.input.suggestion?.names.count == 12)
+    fixture.input.moveHighlight(10)
+    let image = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-popup-many-\(suffix)")
+    #expect(SnapshotTests.colorCount(of: image) > 1)
+    await ListFixture.settle()
+  }
 }

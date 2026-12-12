@@ -224,7 +224,7 @@ enum KeyRouterCases {
         name: "Control Tab in the menu does nothing", key: .tab, modifiers: .control, focus: .menu,
         expected: nil),
       KeyRouterCase(
-        name: "Esc with suggestions open and the input focused hides the panel", key: .escape,
+        name: "Esc with suggestions open and the input focused closes them", key: .escape,
         overlay: .suggestions, expected: .suggestClose),
     ] + suggestions
 

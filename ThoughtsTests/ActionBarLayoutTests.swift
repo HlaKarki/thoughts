@@ -14,6 +14,7 @@ struct ActionBarLayoutTests {
     let width: CGFloat
     let hints: [[String]]
     var suggestion = false
+    var hasAttachment = false
     var hashtagInSearch = false
     var testDescription: String { name }
   }
@@ -49,6 +50,11 @@ struct ActionBarLayoutTests {
       name: "hashtag popup", focus: .input, hasEntries: true, inputIsEmpty: false, width: 360,
       hints: [["Pick", "⇥"], ["Move", "↑↓"], ["Save as typed", "↵"]], suggestion: true),
     Case(
+      name: "hashtag popup over an attachment", focus: .input, hasEntries: true,
+      inputIsEmpty: false, width: 360,
+      hints: [["Pick", "⇥"], ["Move", "↑↓"], ["Save as typed", "↵"]], suggestion: true,
+      hasAttachment: true),
+    Case(
       name: "hashtag in search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Pick", "⇥"], ["Results", "↵"], ["Clear", "esc"]], hashtagInSearch: true),
   ]
@@ -59,7 +65,8 @@ struct ActionBarLayoutTests {
   func everyHintKeepsItsFullWidthWhenTheBarHasRoom(_ item: Case) throws {
     let bar = ActionBar(
       focus: item.focus, hasEntries: item.hasEntries, inputIsEmpty: item.inputIsEmpty,
-      hasAttachment: false, suggestion: item.suggestion, hashtagInSearch: item.hashtagInSearch)
+      hasAttachment: item.hasAttachment, suggestion: item.suggestion,
+      hashtagInSearch: item.hashtagInSearch)
     let actual = try Self.inkWidth(of: bar, width: item.width)
     let reference = HStack(spacing: CGFloat(Self.hintSpacing)) {
       ForEach(item.hints, id: \.self) { hint in

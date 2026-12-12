@@ -8,6 +8,10 @@ import ThoughtsCore
 @MainActor
 @Suite(.throwaway)
 struct InputModelTests {
+  final class Flag: @unchecked Sendable {
+    var on = false
+  }
+
   final class Saves {
     var all: [ManualSave] = []
     var failures: [String] = []
@@ -299,5 +303,53 @@ struct InputModelTests {
     await ListFixture.settle()
     let tags = try fixture.store.entries().compactMap(\.thought).map(\.tags)
     #expect(tags == [[], []])
+  }
+
+  @Test func closingTheSuggestionIsObserved() throws {
+    let (fixture, _) = try Self.labelled(["agent"])
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    #expect(fixture.input.suggestion != nil)
+    let fired = Flag()
+    withObservationTracking {
+      _ = fixture.input.suggestion
+    } onChange: {
+      fired.on = true
+    }
+    fixture.input.closeSuggestion()
+    #expect(fired.on)
+    #expect(fixture.input.suggestion == nil)
+  }
+
+  @Test func aClosedPopupReopensAfterASaveAndOnAnotherHashtag() async throws {
+    let (fixture, _) = try Self.labelled(["agent", "agency"])
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    fixture.input.closeSuggestion()
+    await fixture.input.submit()
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    #expect(fixture.input.suggestion != nil)
+    fixture.input.closeSuggestion()
+    fixture.input.text = "#ag and #ag"
+    fixture.input.caret = 3
+    fixture.input.closeSuggestion()
+    fixture.input.caret = 11
+    #expect(fixture.input.suggestion != nil)
+    fixture.input.caret = 3
+    #expect(fixture.input.suggestion == nil)
+  }
+
+  @Test func highlightStaysOnARowWhenTheMatchShrinks() throws {
+    let (fixture, _) = try Self.labelled(["agent", "agency", "home"])
+    fixture.input.text = "#ag #ho"
+    fixture.input.caret = 3
+    fixture.input.moveHighlight(2)
+    #expect(fixture.input.highlight == 2)
+    fixture.input.caret = 7
+    #expect(fixture.input.suggestion?.names == ["home"])
+    #expect(fixture.input.highlight <= fixture.input.suggestionRowCount - 1)
+    fixture.input.pickSuggestion(fixture.input.highlight)
+    #expect(fixture.input.picked == ["home"])
   }
 }

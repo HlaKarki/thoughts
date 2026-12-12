@@ -38,15 +38,21 @@ final class InputModel {
     didSet { if text != oldValue { highlight = 0 } }
   }
   var picked: [String] = []
-  var caret = 0
-  var highlight = 0
+  var caret = 0 {
+    didSet { if caret != oldValue { storedHighlight = 0 } }
+  }
+  private var storedHighlight = 0
+  private var closed: (text: String, start: Int)?
+  var highlight: Int {
+    get { min(storedHighlight, max(suggestionRowCount - 1, 0)) }
+    set { storedHighlight = newValue }
+  }
   var attachment: Attachment? {
     didSet { composerVersion += 1 }
   }
   var isDropTargeted = false
 
   @ObservationIgnored private weak var list: ListModel?
-  @ObservationIgnored private var closedText: String?
   @ObservationIgnored var onManualSave: (ManualSave) -> Void = { _ in }
   @ObservationIgnored var source: @MainActor () async -> Source? = { nil }
   @ObservationIgnored var hooks = FrontReturn.Hooks()
@@ -80,8 +86,15 @@ final class InputModel {
   }
 
   var suggestion: HashtagMatch? {
-    guard text != closedText, let list else { return nil }
-    return HashtagToken.at(text: text, caret: caret, names: list.strip.names)
+    guard let list,
+      let match = HashtagToken.at(text: text, caret: caret, names: list.strip.names)
+    else { return nil }
+    if let closed, closed.text == text,
+      closed.start == text.distance(from: text.startIndex, to: match.range.lowerBound)
+    {
+      return nil
+    }
+    return match
   }
 
   var makeName: String? {
@@ -107,7 +120,8 @@ final class InputModel {
   }
 
   func closeSuggestion() {
-    closedText = text
+    guard let match = suggestion else { return }
+    closed = (text, text.distance(from: text.startIndex, to: match.range.lowerBound))
   }
 
   func pickSuggestion(_ index: Int) {
@@ -180,6 +194,7 @@ final class InputModel {
       text: text, attachment: attachment, changeCount: attachmentChangeCount, picked: picked
     )
     picked = defaultPicked
+    closed = nil
     text = ""
     attachment = nil
     attachmentChangeCount = nil
