@@ -14,11 +14,16 @@ public enum NewContent: Sendable {
 public struct NewThought: Sendable {
   public var content: NewContent
   public var source: Source?
+  public var tags: [String]
   public var created: Date
 
-  public init(content: NewContent, source: Source? = nil, created: Date = Date()) {
+  public init(
+    content: NewContent, source: Source? = nil, tags: [String] = [],
+    created: Date = Date()
+  ) {
     self.content = content
     self.source = source
+    self.tags = tags
     self.created = created
   }
 

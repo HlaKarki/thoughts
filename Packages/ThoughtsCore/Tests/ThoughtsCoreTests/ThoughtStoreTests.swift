@@ -513,3 +513,61 @@ extension ThoughtEntry {
     return false
   }
 }
+
+private func relabel(_ thoughts: [Thought], _ change: ThoughtChange) -> [Amendment] {
+  thoughts.map { Amendment(id: $0.id, file: $0.file, expected: $0.version, change: change) }
+}
+
+@Test func addWritesTags() throws {
+  let fx = Fixture()
+  let thought = try fx.store.add(NewThought(content: .text("x"), tags: ["agent"]))
+  #expect(try fx.store.thought(matching: thought.id.rawValue).tags == ["agent"])
+}
+
+@Test func amendSetsTagsAndKeepsBody() throws {
+  let fx = Fixture()
+  let thought = fx.addText("keep me")
+  _ = try fx.store.amend(relabel([thought], .tags(["work"])))
+  let reread = try fx.store.thought(matching: thought.id.rawValue)
+  #expect(reread.tags == ["work"])
+  #expect(reread.content == .text("keep me"))
+}
+
+@Test func amendSetsTextAndTagsTogether() throws {
+  let fx = Fixture()
+  let thought = fx.addText("old")
+  _ = try fx.store.amend(relabel([thought], .textAndTags("new", ["a", "b"])))
+  let reread = try fx.store.thought(matching: thought.id.rawValue)
+  #expect(reread.content == .text("new"))
+  #expect(reread.tags == ["a", "b"])
+}
+
+@Test func amendEachSkipsChangedFiles() throws {
+  let fx = Fixture()
+  let three = (1...3).map { fx.addText("t\($0)") }
+  try "---\nid: \(three[1].id)\n---\nedited elsewhere with more text\n"
+    .write(to: three[1].file, atomically: false, encoding: .utf8)
+  let outcome = try fx.store.amendEach(relabel(three, .tags(["work"])))
+  #expect(outcome.applied.map(\.id) == [three[0].id, three[2].id])
+  #expect(outcome.skipped == [three[1].id])
+  #expect(try fx.store.thought(matching: three[1].id.rawValue).tags == [])
+  #expect(try fx.store.thought(matching: three[0].id.rawValue).tags == ["work"])
+}
+
+@Test func amendEachSkipsMissingAndMalformed() throws {
+  let fx = Fixture()
+  let three = (1...3).map { fx.addText("t\($0)") }
+  try FileManager.default.removeItem(at: three[0].file)
+  try "---\nid: [\n---\n".write(to: three[1].file, atomically: false, encoding: .utf8)
+  let outcome = try fx.store.amendEach(relabel(three, .tags(["work"])))
+  #expect(outcome.applied.map(\.id) == [three[2].id])
+  #expect(outcome.skipped == [three[0].id, three[1].id])
+  #expect(fx.text(three[1].file) == "---\nid: [\n---\n")
+}
+
+@Test func amendEachThrowsWhenFolderIsMissing() throws {
+  let fx = Fixture()
+  let thought = fx.addText("x")
+  try FileManager.default.removeItem(at: fx.folder)
+  #expect(throws: ThoughtsError.self) { try fx.store.amendEach(relabel([thought], .tags(["a"]))) }
+}

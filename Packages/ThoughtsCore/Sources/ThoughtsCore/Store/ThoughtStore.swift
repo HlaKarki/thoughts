@@ -41,6 +41,7 @@ public struct ThoughtStore: Sendable {
       created: created,
       content: content,
       source: new.source,
+      tags: new.tags,
       file: file,
       version: FileVersion(modified: .distantPast, size: 0)
     )
@@ -207,16 +208,7 @@ public struct ThoughtStore: Sendable {
     var applied: [Thought] = []
     for (amendment, original) in zip(amendments, originals) {
       var thought = original
-      switch amendment.change {
-      case .mark(let mark):
-        thought.done = mark.done
-        thought.cleared = mark.cleared
-      case .text(let text):
-        switch thought.content {
-        case .text: thought.content = .text(text)
-        case .image(let fileName, _): thought.content = .image(fileName: fileName, note: text)
-        }
-      }
+      Self.apply(amendment.change, to: &thought)
       do {
         applied.append(try rewrite(thought))
       } catch {
@@ -229,6 +221,44 @@ public struct ThoughtStore: Sendable {
       }
     }
     return applied
+  }
+
+  public func amendEach(_ amendments: [Amendment]) throws -> AmendEachOutcome {
+    try requireFolder()
+    var applied: [Thought] = []
+    var skipped: [ThoughtID] = []
+    for amendment in amendments {
+      do {
+        var thought = try current(for: amendment)
+        Self.apply(amendment.change, to: &thought)
+        applied.append(try rewrite(thought))
+      } catch ThoughtsError.changedOnDisk, ThoughtsError.deletedOnDisk, ThoughtsError.io {
+        skipped.append(amendment.id)
+      }
+    }
+    return AmendEachOutcome(applied: applied, skipped: skipped)
+  }
+
+  private static func apply(_ change: ThoughtChange, to thought: inout Thought) {
+    switch change {
+    case .mark(let mark):
+      thought.done = mark.done
+      thought.cleared = mark.cleared
+    case .text(let text):
+      setBody(text, on: &thought)
+    case .tags(let tags):
+      thought.tags = tags
+    case .textAndTags(let text, let tags):
+      setBody(text, on: &thought)
+      thought.tags = tags
+    }
+  }
+
+  private static func setBody(_ text: String, on thought: inout Thought) {
+    switch thought.content {
+    case .text: thought.content = .text(text)
+    case .image(let fileName, _): thought.content = .image(fileName: fileName, note: text)
+    }
   }
 
   public func imageURL(of thought: Thought) -> URL? {
