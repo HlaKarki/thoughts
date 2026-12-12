@@ -1000,8 +1000,8 @@ extension UndoTests {
     try Data("---\nid: [\ntags: [agent]\n---\nbroken".utf8).write(
       to: rig.fixture.folder.appendingPathComponent("broken.md"))
     await Self.rename(rig, "agent", to: "bots")
-    #expect(model.strip.names == ["bots", "agent"])
-    #expect(try Self.order(rig) == ["bots", "agent"])
+    #expect(model.strip.names == ["agent", "bots"])
+    #expect(try Self.order(rig) == ["agent", "bots"])
   }
 
   @Test func onlyFrontMatterTagsCountAsSkipped() async throws {
@@ -1100,5 +1100,72 @@ extension UndoTests {
       to: rig.fixture.folder.appendingPathComponent("broken.md"))
     await Self.rename(rig, "agent", to: "bots")
     #expect(model.feedback?.text == "Renamed in 1 thought, skipped 1")
+  }
+
+  static func shape(_ rig: ThoughtActionsTests.Rig) throws -> (
+    names: [String], order: [String], selected: [String]
+  ) {
+    (rig.fixture.model.strip.names, try order(rig), rig.fixture.model.strip.selected)
+  }
+
+  @Test func undoRedoUndoRedoKeepsTheStripRightForRenameDeleteAndMerge() async throws {
+    for kind in ["rename", "delete", "merge"] {
+      let rig = try Self.rig()
+      let model = rig.fixture.model
+      Self.wired(rig)
+      try rig.fixture.addText("one", daysAgo: 3, tags: ["agent", "work"])
+      try rig.fixture.reload()
+      model.strip.select("agent")
+      let before = try Self.shape(rig)
+      #expect(before.names == ["agent", "work"])
+      switch kind {
+      case "rename": await Self.rename(rig, "agent", to: "bots")
+      case "merge":
+        model.perform(.renameLabel("agent"))
+        model.nameField?.text = "work"
+        model.perform(.nameSubmit)
+        model.perform(.nameSubmit)
+        await rig.actions.pending?.value
+      default:
+        model.perform(.deleteLabel("agent"))
+        await rig.actions.pending?.value
+      }
+      let after = try Self.shape(rig)
+      #expect(after.names != before.names, "\(kind)")
+      for step in 1...2 {
+        rig.actions.undoManager.undo()
+        let undone = try Self.shape(rig)
+        #expect(undone.names == before.names, "\(kind) undo \(step)")
+        #expect(undone.order == before.order, "\(kind) undo \(step)")
+        #expect(undone.selected == before.selected, "\(kind) undo \(step)")
+        rig.actions.undoManager.redo()
+        let redone = try Self.shape(rig)
+        #expect(redone.names == after.names, "\(kind) redo \(step)")
+        #expect(redone.order == after.order, "\(kind) redo \(step)")
+        #expect(redone.selected == after.selected, "\(kind) redo \(step)")
+      }
+    }
+  }
+
+  @Test func aSkippedFileKeepsTheOldLabelAtItsOldIndex() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    model.strip.add("x")
+    try rig.fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    model.strip.add("agent")
+    model.strip.add("z")
+    try rig.fixture.reload()
+    #expect(model.strip.names == ["x", "agent", "z"])
+    try Data("---\nid: [\ntags: [agent]\n---\nbroken".utf8).write(
+      to: rig.fixture.folder.appendingPathComponent("broken.md"))
+    model.perform(.deleteLabel("agent"))
+    await rig.actions.pending?.value
+    #expect(model.strip.names == ["x", "agent", "z"])
+    rig.actions.undoManager.undo()
+    #expect(model.strip.names == ["x", "agent", "z"])
+    await Self.rename(rig, "agent", to: "bots")
+    rig.actions.undoManager.undo()
+    #expect(model.strip.names == ["x", "agent", "z"])
   }
 }

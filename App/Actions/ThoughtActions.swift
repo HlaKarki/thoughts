@@ -269,15 +269,12 @@ final class ThoughtActions {
   ) {
     guard let store = makeStore() else { return }
     let shown = list.visible.map(\.fileName)
+    guard !isSet(edit) else { return }
     let suppressing = !Self.isCasingOnly(edit)
     if suppressing { list.strip.suppress(label) }
+    let oldIndex = list.strip.names.firstIndex { LabelRules.key($0) == LabelRules.key(label) }
+    let oldName = oldIndex.map { list.strip.names[$0] } ?? label
     let inverse = list.strip.apply(edit)
-    let forward: StripOp
-    switch edit {
-    case .rename(let from, let to): forward = .rename(from: from, to: to)
-    case .delete(let name): forward = .delete(name)
-    case .set: return
-    }
     list.strip.holdVisible(shown)
     run(
       { store in
@@ -320,12 +317,20 @@ final class ThoughtActions {
       },
       finish: { [self] result in
         if suppressing { list.strip.release(label) }
-        if result.skipped > 0, !Self.isCasingOnly(edit) { list.strip.add(label) }
+        if result.skipped > 0, !Self.isCasingOnly(edit) {
+          list.strip.perform(
+            .insert(oldName, at: oldIndex ?? list.strip.names.count, selected: false))
+        }
         list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
-        if let inverse { record(.folder(result.reversals, restoring: inverse, then: forward)) }
+        if let inverse { record(.folder(result.reversals, restoring: inverse)) }
         folderChip(edit, applied: result.applied.count, skipped: result.skipped)
       })
+  }
+
+  private func isSet(_ edit: LabelEdit) -> Bool {
+    if case .set = edit { return true }
+    return false
   }
 
   private static func isCasingOnly(_ edit: LabelEdit) -> Bool {

@@ -44,7 +44,7 @@ enum HistoryStep: Sendable {
   case trash([URL])
   case amend([Reversal])
   case amendEach([Reversal])
-  case folder([Reversal], restoring: StripOp, then: StripOp)
+  case folder([Reversal], restoring: StripOp)
 }
 
 enum HistoryDirection {
@@ -59,7 +59,7 @@ extension ThoughtActions {
 
   func record(_ step: HistoryStep) {
     switch step {
-    case .amend(let reversals), .amendEach(let reversals), .folder(let reversals, _, _):
+    case .amend(let reversals), .amendEach(let reversals), .folder(let reversals, _):
       for reversal in reversals { written[reversal.file] = reversal.version }
     case .restore, .trash:
       break
@@ -134,7 +134,7 @@ extension ThoughtActions {
         }
         record(.amend(zip(current, applied).map { $0.flipped(at: $1.version) }))
         list.reveal(applied.map { $0.file.lastPathComponent })
-      case .folder(let reversals, let restoring, let then):
+      case .folder(let reversals, let restoring):
         let current = reversals.map { reversal in
           Reversal(
             id: reversal.id, file: reversal.file,
@@ -148,7 +148,7 @@ extension ThoughtActions {
           landed[reversal.id].map { reversal.flipped(at: $0.version) }
         }
         let inverse = list.strip.perform(restoring)
-        record(.folder(flipped, restoring: then, then: inverse))
+        record(.folder(flipped, restoring: inverse))
         let names = outcome.applied.map { $0.file.lastPathComponent }
         list.strip.holdVisible(names)
         list.replace(outcome.applied)
