@@ -11,6 +11,7 @@ public struct ThoughtRecord: Codable, Sendable, Equatable {
   public let image: String?
   public let file: String
   public let source: Source?
+  public let labels: [String]
   public let version: String
 
   public init(_ thought: Thought, store: ThoughtStore) {
@@ -20,6 +21,7 @@ public struct ThoughtRecord: Codable, Sendable, Equatable {
     cleared = thought.cleared
     file = thought.file.path
     source = thought.source
+    labels = thought.tags
     version = thought.version.token
     switch thought.content {
     case .text(let value):

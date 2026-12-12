@@ -380,3 +380,21 @@ private func decodeRecords(_ text: String) throws -> [ThoughtRecord] {
   #expect(await scratch.run("delete", id) == 0)
   #expect(try FileManager.default.contentsOfDirectory(atPath: scratch.folder.path).isEmpty)
 }
+
+@Test func recordCarriesLabels() throws {
+  let folder = FileManager.default.temporaryDirectory
+    .appendingPathComponent("record-labels-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let store = ThoughtStore(folder: folder, trash: { $0 })
+  let tagged = try store.add(NewThought(content: .text("x"), tags: ["agent"]))
+  let plain = try store.add(NewThought(content: .text("y")))
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+  let json = String(
+    decoding: try encoder.encode(ThoughtRecord(tagged, store: store)), as: UTF8.self)
+  #expect(json.contains("\"labels\" : [\n    \"agent\"\n  ]"))
+  let empty = String(
+    decoding: try encoder.encode(ThoughtRecord(plain, store: store)), as: UTF8.self)
+  #expect(empty.contains("\"labels\" : [\n\n  ]"))
+}

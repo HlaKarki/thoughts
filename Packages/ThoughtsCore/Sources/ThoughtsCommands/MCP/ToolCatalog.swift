@@ -143,12 +143,13 @@ enum ToolCatalog {
       "image": string("The path of the image."),
       "file": string("The path of the Markdown file."),
       "source": ["type": "object", "description": "Where it came from."],
+      "labels": strings("The labels on it. Empty when it has none."),
       "version": string("Pass this to edit_thought."),
       "truncated": boolean("True when the text was cut. show_thought returns all of it."),
       "image_match": string("The part of the image's text that matched."),
       "image_text": string("The text read from the image."),
       "image_text_pending": boolean("True while the image's text is still being read."),
-    ], required: ["id", "created", "cleared", "kind", "file", "version"])
+    ], required: ["id", "created", "cleared", "kind", "file", "labels", "version"])
 
   private static let page = output(
     [

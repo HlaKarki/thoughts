@@ -40,7 +40,7 @@ struct IndexState: Equatable {
 }
 
 public final class SearchIndex: Sendable {
-  static let schemaVersion = 1
+  static let schemaVersion = 2
 
   private let pool: DatabasePool
   private let folder: Mutex<URL>
@@ -571,9 +571,25 @@ private struct StoredEntry: Codable {
   var image: String?
   var text: String
   var source: Source?
+  var tags: [String]
   var extraFrontMatter: String
   var extraSource: String
   var reason: String?
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decodeIfPresent(String.self, forKey: .id)
+    created = try container.decodeIfPresent(Double.self, forKey: .created)
+    done = try container.decodeIfPresent(Double.self, forKey: .done)
+    cleared = try container.decode(Bool.self, forKey: .cleared)
+    image = try container.decodeIfPresent(String.self, forKey: .image)
+    text = try container.decode(String.self, forKey: .text)
+    source = try container.decodeIfPresent(Source.self, forKey: .source)
+    tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+    extraFrontMatter = try container.decode(String.self, forKey: .extraFrontMatter)
+    extraSource = try container.decode(String.self, forKey: .extraSource)
+    reason = try container.decodeIfPresent(String.self, forKey: .reason)
+  }
 
   init(_ entry: ThoughtEntry) {
     switch entry {
@@ -591,6 +607,7 @@ private struct StoredEntry: Codable {
         image = fileName
       }
       source = thought.source
+      tags = thought.tags
       extraFrontMatter = thought.extraFrontMatter
       extraSource = thought.extraSource
       reason = nil
@@ -602,6 +619,7 @@ private struct StoredEntry: Codable {
       image = nil
       text = ""
       source = nil
+      tags = []
       extraFrontMatter = ""
       extraSource = ""
       reason = message
@@ -627,6 +645,7 @@ private struct StoredEntry: Codable {
         cleared: stored.cleared,
         content: content,
         source: stored.source,
+        tags: stored.tags,
         extraFrontMatter: stored.extraFrontMatter,
         extraSource: stored.extraSource,
         file: file,
