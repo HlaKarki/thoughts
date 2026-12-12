@@ -430,6 +430,14 @@ final class ListModel {
     selection = Self.range(from: anchor, to: target, in: names)
   }
 
+  func thoughtCount(carrying name: String) -> Int {
+    let wanted = LabelRules.key(name)
+    return entries.filter { entry in
+      guard let thought = entry.thought, !thought.cleared else { return false }
+      return thought.tags.contains { LabelRules.key($0) == wanted }
+    }.count
+  }
+
   func perform(_ command: KeyCommand) {
     if let storageProblem, Self.needsStorage(command) {
       tell(storageProblem)

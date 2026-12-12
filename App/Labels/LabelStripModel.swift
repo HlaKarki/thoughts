@@ -20,7 +20,11 @@ struct LabelStripStore {
 final class LabelStripModel {
   private(set) var names: [String]
   private(set) var selected: [String] = [] {
-    didSet { if selected != oldValue { held = [] } }
+    didSet {
+      guard selected != oldValue else { return }
+      held = []
+      onSelectionChange()
+    }
   }
   var hashPrefix: String? {
     didSet { if hashPrefix != oldValue { held = [] } }
@@ -29,6 +33,7 @@ final class LabelStripModel {
 
   @ObservationIgnored private let store: LabelStripStore?
   @ObservationIgnored var onFailure: (String) -> Void
+  @ObservationIgnored var onSelectionChange: () -> Void = {}
   @ObservationIgnored private var hasLoaded = false
 
   init(
@@ -100,6 +105,12 @@ final class LabelStripModel {
     } else {
       selected.append(name)
     }
+  }
+
+  func add(_ name: String) {
+    guard !names.contains(where: { LabelRules.key($0) == LabelRules.key(name) }) else { return }
+    names.append(name)
+    persist(names)
   }
 
   func step(_ delta: Int) {

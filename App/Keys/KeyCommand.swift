@@ -44,6 +44,10 @@ enum KeyCommand: Equatable {
   case menuClose
   case stepLabel(Int)
   case pickHashtag
+  case suggestMove(Int)
+  case suggestPick
+  case suggestClose
+  case openLabels
   case clearHashtag
   case backToAll
   case ignore

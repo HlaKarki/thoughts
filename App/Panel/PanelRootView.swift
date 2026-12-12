@@ -17,12 +17,13 @@ struct PanelRootView: View {
     .frame(maxHeight: .infinity)
     .background { PanelBackground() }
     .overlay { menuLayer }
+    .overlay { suggestionLayer }
     .clipShape(RoundedRectangle(cornerRadius: PanelBackground.cornerRadius, style: .continuous))
     .background {
       KeyRoutingView { stroke in
         guard
           let command = KeyRouter.command(
-            for: stroke, focus: list.focus, overlay: list.isMenuOpen ? .menu : .none,
+            for: stroke, focus: list.focus, overlay: overlay,
             inputIsEmpty: input.text.isEmpty, hasAttachment: input.attachment != nil,
             labelIsSelected: !list.strip.selected.isEmpty,
             hashtagIsActive: list.strip.hashPrefix != nil)
@@ -34,6 +35,32 @@ struct PanelRootView: View {
     .animation(.easeOut(duration: PanelController.duration), value: list.isMenuOpen)
     .animation(.easeOut(duration: PanelController.duration), value: input.attachment != nil)
     .animation(.easeOut(duration: PanelController.duration), value: input.isDropTargeted)
+  }
+
+  private var overlay: PanelOverlay {
+    if list.isMenuOpen { return .menu }
+    return list.focus == .input && input.suggestion != nil ? .suggestions : .none
+  }
+
+  @ViewBuilder
+  private var suggestionLayer: some View {
+    if let match = input.suggestion, overlay == .suggestions {
+      ZStack(alignment: .bottomLeading) {
+        Color.clear.allowsHitTesting(false)
+        HashtagPopup(
+          names: match.names, counts: match.names.map { input.thoughtCount(of: $0) },
+          make: input.makeName, highlight: input.highlight,
+          onPick: { input.pickSuggestion($0) }
+        )
+        .padding(.leading, HashtagPopup.leading)
+        .padding(
+          .bottom,
+          max(
+            HashtagPopup.bottom,
+            Self.menuBottomInset + inputBoxHeight - InputView.boxHeight + 8))
+      }
+      .transition(.opacity)
+    }
   }
 
   @ViewBuilder
@@ -73,6 +100,7 @@ struct PanelRootView: View {
     Group {
       if !list.visible.isEmpty {
         ThoughtListView(model: list)
+          .mask { listFade }
       } else if let message = list.emptyFilterMessage {
         NoMatchesView(text: message)
           .allowsHitTesting(false)
@@ -115,6 +143,16 @@ struct PanelRootView: View {
     }
     .coordinateSpace(.named(RowHover.space))
   }
+
+  private var listFade: some View {
+    VStack(spacing: 0) {
+      Color.black
+      LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+        .frame(height: Self.fadeHeight)
+    }
+  }
+
+  static let fadeHeight: CGFloat = 24
 
   private var composer: some View {
     InputView(list: list, input: input, boxHeight: $inputBoxHeight)

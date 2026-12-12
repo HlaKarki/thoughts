@@ -203,28 +203,51 @@ enum KeyRouterCases {
       expected: .ignore),
   ]
 
-  static let labels: [KeyRouterCase] = [
+  static let labels: [KeyRouterCase] =
+    [
+      KeyRouterCase(
+        name: "Esc in the input with a label selected goes back to All", key: .escape,
+        labelIsSelected: true, expected: .backToAll),
+      KeyRouterCase(
+        name: "Esc in the input with an attachment and a label removes the attachment",
+        key: .escape, labelIsSelected: true, hasAttachment: true, expected: .removeAttachment),
+      KeyRouterCase(
+        name: "Esc in search with a hashtag clears the hashtag", key: .escape, focus: .search,
+        hashtagIsActive: true, expected: .clearHashtag),
+      KeyRouterCase(
+        name: "Tab in search with a hashtag picks it", key: .tab, focus: .search,
+        hashtagIsActive: true, expected: .pickHashtag),
+      KeyRouterCase(
+        name: "Tab in search without a hashtag is left to the field", key: .tab, focus: .search,
+        expected: nil),
+      KeyRouterCase(
+        name: "Control Tab in the menu does nothing", key: .tab, modifiers: .control, focus: .menu,
+        expected: nil),
+      KeyRouterCase(
+        name: "Esc with suggestions open and the input focused hides the panel", key: .escape,
+        overlay: .suggestions, expected: .suggestClose),
+    ] + suggestions
+
+  static let suggestions: [KeyRouterCase] = [
     KeyRouterCase(
-      name: "Esc in the input with a label selected goes back to All", key: .escape,
-      labelIsSelected: true, expected: .backToAll),
+      name: "Tab with suggestions picks", key: .tab, overlay: .suggestions, expected: .suggestPick),
     KeyRouterCase(
-      name: "Esc in the input with an attachment and a label removes the attachment",
-      key: .escape, labelIsSelected: true, hasAttachment: true, expected: .removeAttachment),
+      name: "Up with suggestions moves", key: .upArrow, overlay: .suggestions, inputIsEmpty: false,
+      expected: .suggestMove(-1)),
     KeyRouterCase(
-      name: "Esc in search with a hashtag clears the hashtag", key: .escape, focus: .search,
-      hashtagIsActive: true, expected: .clearHashtag),
+      name: "Down with suggestions moves", key: .downArrow, overlay: .suggestions,
+      inputIsEmpty: false, expected: .suggestMove(1)),
     KeyRouterCase(
-      name: "Tab in search with a hashtag picks it", key: .tab, focus: .search,
-      hashtagIsActive: true, expected: .pickHashtag),
+      name: "Return with suggestions saves", key: .return, overlay: .suggestions,
+      inputIsEmpty: false, expected: .add),
     KeyRouterCase(
-      name: "Tab in search without a hashtag is left to the field", key: .tab, focus: .search,
-      expected: nil),
+      name: "Esc beats the attachment and the label with suggestions", key: .escape,
+      overlay: .suggestions, labelIsSelected: true, hasAttachment: true, expected: .suggestClose),
     KeyRouterCase(
-      name: "Control Tab in the menu does nothing", key: .tab, modifiers: .control, focus: .menu,
-      expected: nil),
+      name: "Command L in the input opens the labels", key: KeyEquivalent("l"), modifiers: .command,
+      expected: .openLabels),
     KeyRouterCase(
-      name: "Esc with suggestions open and the input focused hides the panel", key: .escape,
-      overlay: .suggestions, expected: .hidePanel),
+      name: "Tab in the input without suggestions is left to the field", key: .tab, expected: nil),
   ]
 
   static let openMenu: [KeyRouterCase] = [Focus.search, .list, .input, .edit].flatMap { focus in

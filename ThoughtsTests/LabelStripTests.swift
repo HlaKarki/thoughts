@@ -55,6 +55,16 @@ struct LabelStripTests {
     #expect(strip.defaultPicked == [])
   }
 
+  @Test func addAppendsOnceAndSavesTheOrder() throws {
+    var saved: [[String]] = []
+    let strip = LabelStripModel(
+      names: ["agent"], store: LabelStripStore(load: { ["agent"] }, save: { saved.append($0) }))
+    strip.add("work")
+    strip.add("WORK")
+    #expect(strip.names == ["agent", "work"])
+    #expect(saved == [["agent", "work"]])
+  }
+
   @Test func hashPrefixInSearch() {
     #expect(HashtagToken.searchPrefix(in: "#ag fix", names: ["agent"])! == ("ag", "fix"))
     #expect(HashtagToken.searchPrefix(in: "fix #AG", names: ["agent"])! == ("AG", "fix"))
@@ -100,6 +110,8 @@ struct LabelStripTests {
     fixture.model.strip.select("agent")
     fixture.model.start()
     defer { fixture.model.panelDidHide() }
+    #expect(fixture.input.picked == ["agent"])
+    fixture.input.unpick("agent")
     fixture.input.text = "plain thought"
     await fixture.input.submit()
     try fixture.reload()

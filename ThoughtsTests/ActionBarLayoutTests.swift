@@ -13,6 +13,8 @@ struct ActionBarLayoutTests {
     let inputIsEmpty: Bool
     let width: CGFloat
     let hints: [[String]]
+    var suggestion = false
+    var hashtagInSearch = false
     var testDescription: String { name }
   }
 
@@ -25,10 +27,10 @@ struct ActionBarLayoutTests {
       inputIsEmpty: false, width: 360, hints: [["Add", "↵"], ["Hide", "esc"]]),
     Case(
       name: "empty input with entries", focus: .input, hasEntries: true, inputIsEmpty: true,
-      width: 360, hints: [["Select", "↑"], ["Paste", "⌘V"], ["Search", "⌘F"], ["Hide", "esc"]]),
+      width: 360, hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Hide", "esc"]]),
     Case(
       name: "empty input and no entries", focus: .input, hasEntries: false, inputIsEmpty: true,
-      width: 360, hints: [["Paste", "⌘V"], ["Hide", "esc"]]),
+      width: 360, hints: [["Label", "⌘L"], ["Hide", "esc"]]),
     Case(
       name: "list", focus: .list, hasEntries: true, inputIsEmpty: true, width: 620,
       hints: [
@@ -43,6 +45,12 @@ struct ActionBarLayoutTests {
     Case(
       name: "search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Select", "↓"], ["Clear", "esc"]]),
+    Case(
+      name: "hashtag popup", focus: .input, hasEntries: true, inputIsEmpty: false, width: 360,
+      hints: [["Pick", "⇥"], ["Move", "↑↓"], ["Save as typed", "↵"]], suggestion: true),
+    Case(
+      name: "hashtag in search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
+      hints: [["Pick", "⇥"], ["Results", "↵"], ["Clear", "esc"]], hashtagInSearch: true),
   ]
 
   static let hintSpacing = 14
@@ -51,7 +59,7 @@ struct ActionBarLayoutTests {
   func everyHintKeepsItsFullWidthWhenTheBarHasRoom(_ item: Case) throws {
     let bar = ActionBar(
       focus: item.focus, hasEntries: item.hasEntries, inputIsEmpty: item.inputIsEmpty,
-      hasAttachment: false)
+      hasAttachment: false, suggestion: item.suggestion, hashtagInSearch: item.hashtagInSearch)
     let actual = try Self.inkWidth(of: bar, width: item.width)
     let reference = HStack(spacing: CGFloat(Self.hintSpacing)) {
       ForEach(item.hints, id: \.self) { hint in

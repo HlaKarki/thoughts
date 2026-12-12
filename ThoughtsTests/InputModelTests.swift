@@ -188,4 +188,116 @@ struct InputModelTests {
     #expect(fixture.input.attachment != nil)
     #expect(fixture.input.text.isEmpty)
   }
+
+  @Test func hashtagIgnoresMidWordAndDigits() {
+    #expect(HashtagToken.at(text: "issue #42", caret: 9, names: ["agent"]) == nil)
+    #expect(HashtagToken.at(text: "C#", caret: 2, names: ["c"]) == nil)
+    #expect(HashtagToken.at(text: "Cap #", caret: 5, names: ["agent"]) == nil)
+    #expect(HashtagToken.at(text: "Cap #zz", caret: 7, names: ["agent"]) == nil)
+    let match = HashtagToken.at(text: "Cap #ag", caret: 7, names: ["agent", "work"])
+    #expect(match?.names == ["agent"])
+    #expect(match?.prefix == "ag")
+  }
+
+  static func labelled(_ names: [String]) throws -> (ListFixture, Saves) {
+    let (fixture, saves, _) = try rig()
+    for name in names { fixture.model.strip.add(name) }
+    return (fixture, saves)
+  }
+
+  @Test func tabPicksAndReturnSavesAsTyped() async throws {
+    let (fixture, _) = try Self.labelled(["agent", "work"])
+    fixture.model.strip.select("work")
+    #expect(fixture.input.picked == ["work"])
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    #expect(fixture.input.suggestion?.names == ["agent"])
+    await fixture.input.submit()
+    let saved = try #require(try fixture.store.entries().compactMap(\.thought).first)
+    #expect(saved.content == .text("Cap #ag"))
+    #expect(saved.tags == ["work"])
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    fixture.input.pickSuggestion(0)
+    #expect(fixture.input.text == "Cap")
+    #expect(fixture.input.picked == ["work", "agent"])
+    fixture.input.text = "Cap #AG"
+    fixture.input.caret = 7
+    fixture.input.pickSuggestion(0)
+    #expect(fixture.input.picked == ["work", "agent"])
+  }
+
+  @Test func theMakeRowAddsAValidNewLabel() throws {
+    let (fixture, _) = try Self.labelled(["agent"])
+    fixture.input.text = "Cap #age"
+    fixture.input.caret = 8
+    #expect(fixture.input.makeName == "age")
+    fixture.input.pickSuggestion(1)
+    #expect(fixture.model.strip.names == ["agent", "age"])
+    #expect(fixture.input.picked == ["age"])
+    #expect(fixture.input.text == "Cap")
+    fixture.input.text = "Cap #agent"
+    fixture.input.caret = 10
+    #expect(fixture.input.makeName == nil)
+  }
+
+  @Test func closingTheSuggestionKeepsTheTextAndReopensOnNextTyping() throws {
+    let (fixture, _) = try Self.labelled(["agent"])
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    fixture.input.closeSuggestion()
+    #expect(fixture.input.suggestion == nil)
+    #expect(fixture.input.text == "Cap #ag")
+    fixture.input.text = "Cap #age"
+    fixture.input.caret = 8
+    #expect(fixture.input.suggestion != nil)
+  }
+
+  @Test func savesResetPickedToStripDefault() async throws {
+    let (fixture, _) = try Self.labelled(["agent", "work"])
+    fixture.model.strip.select("agent")
+    fixture.input.unpick("agent")
+    fixture.input.pick("work")
+    fixture.input.text = "x"
+    await fixture.input.submit()
+    let saved = try #require(try fixture.store.entries().compactMap(\.thought).first)
+    #expect(saved.tags == ["work"])
+    #expect(fixture.input.picked == ["agent"])
+    fixture.model.strip.select("work")
+    #expect(fixture.input.picked == ["work"])
+    fixture.model.strip.toggle("agent")
+    #expect(fixture.input.picked == [])
+  }
+
+  @Test func dropAndPasteCarryPicked() async throws {
+    let (fixture, saves, board) = try Self.rig()
+    fixture.model.strip.add("agent")
+    fixture.model.strip.select("agent")
+    board.clearContents()
+    board.setString("dropped words", forType: .string)
+    #expect(fixture.input.drop(board))
+    await ListFixture.settle()
+    #expect(try fixture.store.entries().compactMap(\.thought).map(\.tags) == [["agent"]])
+    #expect(fixture.input.picked == ["agent"])
+    board.clearContents()
+    board.setData(try ListFixture.png(), forType: .png)
+    fixture.input.paste(board)
+    await fixture.input.submit()
+    #expect(
+      try fixture.store.entries().compactMap(\.thought).map(\.tags) == [["agent"], ["agent"]])
+    #expect(saves.all.count == 2)
+  }
+
+  @Test func outsideSavesNeverCarryPicked() async throws {
+    let (fixture, _, board) = try Self.rig()
+    fixture.model.strip.add("agent")
+    fixture.model.strip.select("agent")
+    board.clearContents()
+    board.setString("from the edge", forType: .string)
+    #expect(fixture.input.drop(board, carriesPicked: false))
+    try await fixture.input.save(NewThought(content: .text("shared")), pasteboardChangeCount: nil)
+    await ListFixture.settle()
+    let tags = try fixture.store.entries().compactMap(\.thought).map(\.tags)
+    #expect(tags == [[], []])
+  }
 }

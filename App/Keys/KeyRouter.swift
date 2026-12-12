@@ -8,6 +8,7 @@ enum KeyRouter {
     let focus = overlay == .menu ? .menu : focus
     let modifiers = press.modifiers
     if press.key == .escape, modifiers.isEmpty {
+      if overlay == .suggestions { return .suggestClose }
       return escape(
         focus: focus, hasAttachment: hasAttachment, labelIsSelected: labelIsSelected,
         hashtagIsActive: hashtagIsActive)
@@ -19,7 +20,8 @@ enum KeyRouter {
       return .focusSearch
     }
     switch focus {
-    case .input: return input(press, inputIsEmpty: inputIsEmpty)
+    case .input:
+      return input(press, inputIsEmpty: inputIsEmpty, suggesting: overlay == .suggestions)
     case .search: return search(press, hashtagIsActive: hashtagIsActive)
     case .list: return list(press)
     case .menu: return menu(press)
@@ -54,8 +56,14 @@ enum KeyRouter {
     }
   }
 
-  private static func input(_ press: KeyStroke, inputIsEmpty: Bool) -> KeyCommand? {
+  private static func input(_ press: KeyStroke, inputIsEmpty: Bool, suggesting: Bool)
+    -> KeyCommand?
+  {
     switch (press.key, press.modifiers) {
+    case (.tab, []) where suggesting: .suggestPick
+    case (.upArrow, []) where suggesting: .suggestMove(-1)
+    case (.downArrow, []) where suggesting: .suggestMove(1)
+    case (KeyEquivalent("l"), .command): .openLabels
     case (.return, []): .add
     case (.upArrow, []) where inputIsEmpty: .selectNewest
     default: nil

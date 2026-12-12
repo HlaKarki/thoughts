@@ -119,4 +119,78 @@ struct InputSnapshotTests {
     #expect(SnapshotTests.colorCount(of: targeted) != SnapshotTests.colorCount(of: idle))
     await ListFixture.settle()
   }
+
+  static let labelNames = ["agent", "work", "home", "design", "pricing", "competitors"]
+  static let longNames = (1...7).map { "a-label-name-too-long-for-the-cap-of-140-points-\($0)" }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func inputWithLabels(_ appearance: NSAppearance.Name) async throws {
+    let suffix = appearance == .aqua ? "light" : "dark"
+    let fixture = try ListFixture()
+    defer { withExtendedLifetime(fixture) {} }
+    try await Self.seed(fixture)
+    for name in Self.labelNames { fixture.model.strip.add(name) }
+    let rest = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-label-rest-\(suffix)")
+    fixture.input.pick("agent")
+    fixture.input.pick("work")
+    fixture.input.text = "Toast overlaps the header at 390px"
+    let two = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-label-two-\(suffix)")
+    #expect(SnapshotTests.colorCount(of: two) != SnapshotTests.colorCount(of: rest))
+    for name in Self.longNames { fixture.model.strip.add(name) }
+    fixture.input.unpick("agent")
+    fixture.input.unpick("work")
+    for name in Self.longNames { fixture.input.pick(name) }
+    fixture.input.text = (1...5).map { "Line \($0) of a long thought" }.joined(separator: "\n")
+    let wrapped = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-label-wrap-\(suffix)")
+    #expect(SnapshotTests.colorCount(of: wrapped) != SnapshotTests.colorCount(of: two))
+    await ListFixture.settle()
+  }
+
+  @Test func wrappedLabelsAndFiveLinesMakeFourLabelRows() throws {
+    let fixture = try ListFixture()
+    defer { withExtendedLifetime(fixture) {} }
+    for name in Self.longNames { fixture.model.strip.add(name) }
+    for name in Self.longNames { fixture.input.pick(name) }
+    fixture.input.text = (1...5).map { "Line \($0)" }.joined(separator: "\n")
+    let box = InputView.height(
+      picked: fixture.input.picked, text: fixture.input.text,
+      width: PanelController.width - 24)
+    #expect(box == 114 + 5 * InputField.lineHeight)
+    let rest = InputView.height(picked: [], text: "", width: PanelController.width - 24)
+    #expect(rest == InputView.boxHeight)
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func hashtagPopup(_ appearance: NSAppearance.Name) async throws {
+    let suffix = appearance == .aqua ? "light" : "dark"
+    let fixture = try ListFixture()
+    defer { withExtendedLifetime(fixture) {} }
+    try fixture.addText("fix the build", daysAgo: 2, tags: ["agent"])
+    try fixture.addText("fix the sink", daysAgo: 1, tags: ["agency", "home"])
+    try fixture.reload()
+    #expect(fixture.model.strip.names.count == 3)
+    fixture.input.text = "Cap #ag"
+    fixture.input.caret = 7
+    #expect(fixture.input.suggestion?.names == ["agency", "agent"])
+    let open = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-popup-\(suffix)")
+    fixture.input.moveHighlight(2)
+    let make = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-popup-make-\(suffix)")
+    #expect(SnapshotTests.colorCount(of: make) != SnapshotTests.colorCount(of: open))
+    fixture.input.closeSuggestion()
+    let closed = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: appearance,
+      name: "input-popup-closed-\(suffix)")
+    #expect(SnapshotTests.colorCount(of: open) != SnapshotTests.colorCount(of: closed))
+    await ListFixture.settle()
+  }
 }

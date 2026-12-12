@@ -4,6 +4,7 @@ import SwiftUI
 class FocusableTextField: NSTextField {
   var onFocus: (() -> Bool)?
   var onTextChange: ((String) -> Void)?
+  var onCaretChange: ((String, Int) -> Void)?
   var takesLines: Bool { false }
   private var wantsFocus = false
 
@@ -83,6 +84,7 @@ struct InputField: NSViewRepresentable {
   @Binding var text: String
   let isFocused: Bool
   let onFocus: () -> Bool
+  var onCaret: (String, Int) -> Void = { _, _ in }
 
   static let font = NSFont.systemFont(ofSize: 13)
   static let maxLines = 5
@@ -126,6 +128,7 @@ struct InputField: NSViewRepresentable {
     field.onTextChange = { [text = $text] in
       if text.wrappedValue != $0 { text.wrappedValue = $0 }
     }
+    field.onCaretChange = onCaret
     field.setText(text)
     field.setFocused(isFocused)
   }

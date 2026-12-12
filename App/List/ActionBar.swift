@@ -8,6 +8,8 @@ struct ActionBar: View {
   let hasAttachment: Bool
   var isPreviewing = false
   var feedback: Feedback?
+  var suggestion = false
+  var hashtagInSearch = false
 
   var body: some View {
     ZStack(alignment: .trailing) {
@@ -72,15 +74,27 @@ struct ActionBar: View {
         Hint(label: "Cancel", key: "esc"),
       ]
     case .search:
+      if hashtagInSearch {
+        return [
+          Hint(label: "Pick", key: "⇥"), Hint(label: "Results", key: "↵"),
+          Hint(label: "Clear", key: "esc"),
+        ]
+      }
       return [Hint(label: "Select", key: "↓"), Hint(label: "Clear", key: "esc")]
     case .input:
       if hasAttachment {
         return [Hint(label: "Add", key: "↵"), Hint(label: "Remove image", key: "esc")]
       }
+      if suggestion {
+        return [
+          Hint(label: "Pick", key: "⇥"), Hint(label: "Move", key: "↑↓"),
+          Hint(label: "Save as typed", key: "↵"),
+        ]
+      }
       var hints: [Hint] = []
       if inputIsEmpty {
         if hasEntries { hints.append(Hint(label: "Select", key: "↑")) }
-        hints.append(Hint(label: "Paste", key: "⌘V"))
+        hints.append(Hint(label: "Label", key: "⌘L"))
       } else {
         hints.append(Hint(label: "Add", key: "↵"))
       }

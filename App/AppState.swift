@@ -58,6 +58,7 @@ final class AppState {
       let source = await recorder.current()
       return source == Source() ? nil : source
     }
+    input.follow(list)
     self.input = input
     let openSettings = Trigger()
     let trust = AccessibilityTrustWatch(isTrusted: SystemServices.live.accessibilityTrusted)
@@ -163,7 +164,7 @@ final class AppState {
     dragMonitor = monitor
     dropZone = zone
     zone.onTargetChange = { [input] in input.isDropTargeted = $0 }
-    zone.onDrop = { [input] in input.drop($0) }
+    zone.onDrop = { [input] in input.drop($0, carriesPicked: false) }
     content.onEnter = { [input] in input.isDropTargeted = true }
     content.onExit = { [input] in input.isDropTargeted = false }
     content.onDrop = { [input, zone, panel] pasteboard in
@@ -186,6 +187,9 @@ final class AppState {
       case .hidePanel: panel.hide()
       case .add: Task { await input.submit() }
       case .removeAttachment: input.removeAttachment()
+      case .suggestMove(let delta): input.moveHighlight(delta)
+      case .suggestPick: input.pickSuggestion(input.highlight)
+      case .suggestClose: input.closeSuggestion()
       case .type(let text): input.text += text
       default: break
       }

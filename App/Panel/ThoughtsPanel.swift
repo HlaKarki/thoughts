@@ -8,6 +8,16 @@ final class PasteFieldEditor: NSTextView {
     NotificationCenter.default.addObserver(
       self, selector: #selector(storageDidProcessEditing(_:)),
       name: NSTextStorage.didProcessEditingNotification, object: textStorage)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(selectionDidChange(_:)),
+      name: NSTextView.didChangeSelectionNotification, object: self)
+  }
+
+  @objc private func selectionDidChange(_ notification: Notification) {
+    guard let field = delegate as? FocusableTextField, field.currentEditor() === self else {
+      return
+    }
+    field.onCaretChange?(string, selectedRange().length == 0 ? selectedRange().location : -1)
   }
 
   override func resignFirstResponder() -> Bool {
