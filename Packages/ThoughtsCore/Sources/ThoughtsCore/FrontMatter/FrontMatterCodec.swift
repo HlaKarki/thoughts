@@ -24,9 +24,6 @@ public enum FrontMatterCodec {
       pairs.append((key("image"), string(fileName)))
       body = note
     }
-    if let node = sourceNode(thought.source, extra: thought.extraSource) {
-      pairs.append((key("source"), node))
-    }
     if !thought.tags.isEmpty {
       pairs.append(
         (
@@ -36,6 +33,9 @@ public enum FrontMatterCodec {
               thought.tags.map { .scalar(Node.Scalar($0, .implicit, .doubleQuoted)) },
               .implicit, .flow))
         ))
+    }
+    if let node = sourceNode(thought.source, extra: thought.extraSource) {
+      pairs.append((key("source"), node))
     }
     var yaml = emit(Node(pairs))
     yaml += thought.extraFrontMatter

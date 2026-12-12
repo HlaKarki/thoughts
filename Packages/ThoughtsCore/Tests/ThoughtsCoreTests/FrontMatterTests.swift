@@ -143,9 +143,9 @@ private func decode(_ text: String) -> ThoughtEntry {
   }
   #expect(second == first)
   let encoded = FrontMatterCodec.encode(second)
-  let tags = encoded.range(of: "tags:")
+  let topics = encoded.range(of: "topics:")
   let extra = encoded.range(of: "extra:")
-  #expect(tags != nil && extra != nil && tags!.lowerBound < extra!.lowerBound)
+  #expect(topics != nil && extra != nil && topics!.lowerBound < extra!.lowerBound)
   #expect(encoded.contains("owner: hla"))
   #expect(encoded.contains("- two"))
 }
@@ -416,4 +416,12 @@ private func reason(of line: String) -> String? {
 
 @Test func omitsEmptyTags() {
   #expect(!FrontMatterCodec.encode(makeThought(tags: [])).contains("tags"))
+}
+
+@Test func writesTagsBeforeSource() {
+  let text = FrontMatterCodec.encode(
+    makeThought(source: Source(app: "Safari"), tags: ["agent"]))
+  let tags = text.range(of: "tags:")
+  let source = text.range(of: "source:")
+  #expect(tags != nil && source != nil && tags!.lowerBound < source!.lowerBound)
 }
