@@ -11,12 +11,14 @@ struct AddCommand: EnvironmentCommand {
   @Option(help: "A note for the image.") var note: String?
   @Option(help: "The web page the thought came from.") var url: String?
   @Option(help: "The title of that page.") var title: String?
+  @Option(name: .customLong("label"), help: "A label to put on the thought. Repeat for more.")
+  var labels: [String] = []
   @Flag(help: "Print JSON.") var json = false
 
   func execute(in environment: CommandEnvironment) async throws {
     let input = AddInput(
       text: text.isEmpty ? nil : text.joined(separator: " "), imagePath: image, note: note,
-      url: url, title: title)
+      url: url, title: title, labels: labels)
     let (thought, store) = try Self.add(
       input, names: .commandLine, app: "thoughts CLI", in: environment)
     environment.out(
@@ -26,6 +28,7 @@ struct AddCommand: EnvironmentCommand {
   static func add(
     _ input: AddInput, names: AddInput.Names, app: String, in environment: CommandEnvironment
   ) throws -> (Thought, ThoughtStore) {
+    try input.checkLabels()
     let source = Source(
       app: app, url: try input.page(named: names.url),
       title: input.title.flatMap { $0.isEmpty ? nil : $0 })
@@ -48,7 +51,17 @@ struct AddCommand: EnvironmentCommand {
       guard !trimmed.isEmpty else { throw ValidationError("Pass \(names.contents)") }
       new = NewThought(content: .text(trimmed), source: source)
     }
-    let store = ThoughtStore(folder: try environment.location.resolve())
+    guard !input.labels.isEmpty else {
+      let store = ThoughtStore(folder: try environment.location.resolve())
+      return (try store.add(new), store)
+    }
+    let (store, index, sync) = try environment.open()
+    _ = try sync.reconcile(nil)
+    let known = try index.entries(includeCleared: true).flatMap { entry -> [String] in
+      guard case .thought(let thought) = entry else { return [] }
+      return thought.tags
+    }
+    new.tags = LabelRules.unique(input.labels.map { LabelRules.canonical($0, among: known) })
     return (try store.add(new), store)
   }
 }
@@ -73,6 +86,15 @@ struct AddInput {
   var note: String?
   var url: String?
   var title: String?
+  var labels: [String] = []
+
+  func checkLabels() throws {
+    for name in labels {
+      if let problem = LabelRules.problem(with: name) {
+        throw ValidationError("\(name): \(problem.message)")
+      }
+    }
+  }
 
   func page(named name: String) throws -> URL? {
     guard let url else { return nil }

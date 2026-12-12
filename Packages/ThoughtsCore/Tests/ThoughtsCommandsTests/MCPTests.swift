@@ -602,3 +602,19 @@ private actor Notices {
   try await notices.wait(for: .listChanged)
   await watch.end(session)
 }
+
+@Test func mcpAddAndListUseLabels() async throws {
+  let scratch = MCPScratch()
+  let added = try record(
+    await scratch.call("add_thought", ["text": "x", "labels": ["agent", "AGENT"]]))
+  #expect(added.labels == ["agent"])
+  _ = try record(await scratch.call("add_thought", ["text": "y"]))
+  let listed = try records(await scratch.call("list_thoughts", ["labels": ["AGENT", "other"]]))
+  #expect(listed.map(\.id) == [added.id])
+  #expect(listed.first?.labels == ["agent"])
+  let bad = await scratch.call("add_thought", ["text": "z", "labels": ["a b"]])
+  #expect(bad.isError == true)
+  #expect(text(of: bad) == "a b: Label names can't have spaces")
+  let wrong = await scratch.call("list_thoughts", ["labels": "agent"])
+  #expect(wrong.isError == true)
+}

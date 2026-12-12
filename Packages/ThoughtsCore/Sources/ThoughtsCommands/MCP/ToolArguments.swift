@@ -42,6 +42,20 @@ struct ToolArguments {
     return bool
   }
 
+  func optionalStrings(_ key: String) throws -> [String] {
+    switch values[key] {
+    case nil, .null: return []
+    case .array(let items):
+      return try items.map {
+        guard let text = $0.stringValue else {
+          throw ValidationError("Argument \(key) must be a list of strings")
+        }
+        return text
+      }
+    default: throw ValidationError("Argument \(key) must be a list of strings")
+    }
+  }
+
   func page() throws -> PageRequest {
     var limit = PageRequest.mcpDefault
     if let value = values["limit"], !value.isNull {

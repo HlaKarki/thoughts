@@ -192,15 +192,15 @@ The `thoughts` tool reads and writes the same folder as the app.
 
 | Command | What it does |
 | --- | --- |
-| `thoughts list` | List thoughts, open ones by default. Add `--done` or `--all` to see more. |
-| `thoughts add <text>` | Add a thought from text. `--image <file>` adds a screenshot thought, with `--note <text>`. `--url` and `--title` record the page it came from. With no text, it reads text piped to it. |
+| `thoughts list` | List thoughts, open ones by default. Add `--done` or `--all` to see more, and `--label <name>` (repeatable) to show thoughts with any of those labels. |
+| `thoughts add <text>` | Add a thought from text. `--image <file>` adds a screenshot thought, with `--note <text>`. `--url` and `--title` record the page it came from. `--label <name>` (repeatable) puts labels on it. With no text, it reads text piped to it. |
 | `thoughts show <id>` | Show one thought. |
 | `thoughts path <id>` | Print the file path of a thought, or of its image. |
 | `thoughts edit <id> --text <text>` | Replace the text of a thought, or the note of a screenshot. Without `--text`, it reads text piped to it. |
 | `thoughts done <id>` | Mark a thought done. `--undo` opens it again. |
 | `thoughts clear-done` | Clear done thoughts from the list. Their files stay. |
 | `thoughts delete <id>` | Move a thought and its image to the Trash. It needs the whole ID. |
-| `thoughts search <words>` | Search thoughts, including text in screenshots. Quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image` and `app:Name` work here too. |
+| `thoughts search <words>` | Search thoughts, including text in screenshots. Quoted phrases and the filters `is:done`, `is:open`, `is:cleared`, `is:image`, `app:Name` and `label:Name` work here too. |
 | `thoughts mcp` | Serve thoughts over MCP on standard input and output. |
 
 Except for `delete`, an ID can be the first 4 or more characters of one. `list` and `search` take `--limit`, `--since` and `--before`. Add `--json` to `list`, `add`, `show`, `edit`, `done` or `search` for JSON output. Set `THOUGHTS_DIR` to use another folder.
