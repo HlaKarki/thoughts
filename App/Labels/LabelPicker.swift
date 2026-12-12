@@ -11,6 +11,14 @@ struct LabelPicker: View {
   var body: some View {
     let items = picker.items
     VStack(spacing: 0) {
+      LineField(
+        text: $picker.query, placeholder: String(localized: "Find or make a label"),
+        isFocused: list.focus == .picker, onFocus: { list.fieldDidTakeFocus(.picker) },
+        make: { PickerTextField() }
+      )
+      .padding(.horizontal, 14)
+      .frame(height: 36)
+      Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
       Group {
         if items.isEmpty {
           Text(verbatim: emptyText)
@@ -30,14 +38,6 @@ struct LabelPicker: View {
         }
       }
       .padding(6)
-      Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
-      LineField(
-        text: $picker.query, placeholder: String(localized: "Find or make a label"),
-        isFocused: list.focus == .picker, onFocus: { list.fieldDidTakeFocus(.picker) },
-        make: { PickerTextField() }
-      )
-      .padding(.horizontal, 14)
-      .frame(height: 36)
     }
     .popupCard()
     .accessibilityElement(children: .contain)

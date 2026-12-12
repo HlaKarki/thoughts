@@ -231,6 +231,12 @@ final class ThoughtActions {
     let unique = rows.filter { seen.insert($0.id).inserted }
     guard !unique.isEmpty, let store = makeStore() else { return }
     list.strip.apply(edit)
+    let ids = unique.map(\.id)
+    var held: [ThoughtID: [String]] = [:]
+    for (row, shown) in zip(unique, list.displayedTags(for: unique)) {
+      held[row.id] = LabelPickerModel.retagged(shown, add: add, remove: remove)
+    }
+    list.holdTags(held)
     run(
       { store in
         var amendments: [Amendment] = []
@@ -260,10 +266,11 @@ final class ThoughtActions {
             skipped: missing + outcome.skipped.count))
       },
       store: store,
-      rollback: { _ in },
+      rollback: { [list] _ in list.releaseTags(ids) },
       finish: { [self] result in
         list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
+        list.releaseTags(ids)
         if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
         if result.skipped > 0 {
           list.tell(Self.skipLine(result.skipped))
@@ -282,7 +289,9 @@ final class ThoughtActions {
     guard let session = list.editing, !session.isSaving else { return }
     let text = session.text.trimmingCharacters(in: .whitespacesAndNewlines)
     let tagsChanged = session.tags != session.originalTags
-    if !tagsChanged, text == session.original.trimmingCharacters(in: .whitespacesAndNewlines) {
+    let unchangedText = text == session.original.trimmingCharacters(in: .whitespacesAndNewlines)
+    let body = unchangedText ? session.original : text
+    if !tagsChanged, unchangedText {
       list.perform(.cancelEdit)
       return
     }
@@ -299,7 +308,7 @@ final class ThoughtActions {
             let amended = try store.amend([
               Amendment(
                 id: session.id, file: session.file, expected: session.version,
-                change: .textAndTags(text, session.tags))
+                change: .textAndTags(body, session.tags))
             ])
             return .saved(amended[0])
           }
@@ -320,7 +329,7 @@ final class ThoughtActions {
           .amend([
             Reversal(
               id: session.id, file: session.file, version: saved.version,
-              applied: tagsChanged ? .textAndTags(text, session.tags) : .text(text),
+              applied: tagsChanged ? .textAndTags(body, session.tags) : .text(text),
               previous: tagsChanged
                 ? .textAndTags(session.original, session.originalTags) : .text(session.original))
           ]))

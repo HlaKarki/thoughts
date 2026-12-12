@@ -104,6 +104,7 @@ enum KeyRouter {
     case (.upArrow, []): .pickerMove(-1)
     case (.downArrow, []): .pickerMove(1)
     case (.return, []): .pickerToggle
+    case (KeyEquivalent("l"), .command): .pickerClose
     case (.tab, []), (.tab, .shift): .ignore
     default: nil
     }

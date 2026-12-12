@@ -719,4 +719,26 @@ extension UndoTests {
     #expect(try Self.stored(rig).first?.tags == ["work"])
     #expect(rig.fixture.model.feedback?.text == "Labelled 1 thought. Press ⌘Z to undo.")
   }
+
+  @Test func closingThePickerKeepsTheUndoChip() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 3)
+    rig.fixture.model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    rig.fixture.model.perform(.pickerClose)
+    #expect(rig.fixture.model.feedback?.text == "Labelled 3 thoughts. Press ⌘Z to undo.")
+  }
+
+  @Test func aSecondToggleBeforeTheFirstWriteLandsUndoesIt() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 3)
+    let picker = try #require(rig.fixture.model.picker)
+    rig.fixture.model.perform(.pickerToggle)
+    #expect(picker.items.first?.state == .on)
+    rig.fixture.model.perform(.pickerToggle)
+    #expect(picker.items.first?.state == .off)
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).allSatisfy { $0.tags.isEmpty })
+    #expect(picker.items.first?.state == .off)
+  }
 }

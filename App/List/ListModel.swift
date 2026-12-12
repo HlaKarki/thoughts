@@ -121,6 +121,7 @@ final class ListModel {
   @ObservationIgnored private var isDeselecting = false
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
+  private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
   private(set) var isPreviewing = false {
@@ -655,6 +656,7 @@ final class ListModel {
       }
       replace(fresh)
       editing?.version = fresh.version
+      rebaseEditTags(onto: fresh.tags)
       queuedSelect = nil
       focus = .edit
       tell(String(localized: "Changed on disk. Press Enter again to save your text."))
@@ -673,6 +675,16 @@ final class ListModel {
 
   func replace(_ thoughts: [Thought]) {
     for thought in thoughts { replace(thought) }
+  }
+
+  private func rebaseEditTags(onto fresh: [String]) {
+    guard let session = editing else { return }
+    let have = Set(session.tags.map(LabelRules.key))
+    let was = Set(session.originalTags.map(LabelRules.key))
+    let added = session.tags.filter { !was.contains(LabelRules.key($0)) }
+    let removed = session.originalTags.filter { !have.contains(LabelRules.key($0)) }
+    editing?.tags = LabelPickerModel.retagged(fresh, add: added, remove: removed)
+    editing?.originalTags = fresh
   }
 
   private func replace(_ thought: Thought) {
@@ -715,7 +727,31 @@ final class ListModel {
     focus = .list
   }
 
+  func displayedTags(for thoughts: [Thought]) -> [[String]] {
+    let latest = Dictionary(
+      entries.compactMap { $0.thought.map { ($0.id, $0.tags) } },
+      uniquingKeysWith: { first, _ in first })
+    return thoughts.map { pendingTags[$0.id]?.tags ?? latest[$0.id] ?? $0.tags }
+  }
+
+  func holdTags(_ tags: [ThoughtID: [String]]) {
+    for (id, next) in tags {
+      pendingTags[id] = (next, (pendingTags[id]?.count ?? 0) + 1)
+    }
+  }
+
+  func releaseTags(_ ids: [ThoughtID]) {
+    for id in ids {
+      guard let held = pendingTags[id] else { continue }
+      pendingTags[id] = held.count > 1 ? (held.tags, held.count - 1) : nil
+    }
+  }
+
   func openInputLabels() {
+    if focus == .edit {
+      focus = .input
+      if focus == .edit { return }
+    }
     openPicker(from: .input)
   }
 
@@ -742,12 +778,7 @@ final class ListModel {
         return
       }
       target = .rows(thoughts)
-      current = { [weak self] in
-        let latest = Dictionary(
-          (self?.entries ?? []).compactMap { $0.thought.map { ($0.id, $0.tags) } },
-          uniquingKeysWith: { first, _ in first })
-        return thoughts.map { latest[$0.id] ?? $0.tags }
-      }
+      current = { [weak self] in self?.displayedTags(for: thoughts) ?? thoughts.map(\.tags) }
     case .edit:
       guard editing != nil else { return }
       target = .edit
@@ -769,7 +800,9 @@ final class ListModel {
 
   private func dismissPicker(to back: Focus) {
     picker = nil
+    keepsFeedback = true
     focus = back
+    keepsFeedback = false
   }
 
   private func openMenu() {

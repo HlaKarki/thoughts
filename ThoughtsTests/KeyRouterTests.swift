@@ -278,6 +278,10 @@ enum KeyRouterCases {
           name: "Control Tab with the picker open and \(focus) focused does nothing",
           key: .tab, modifiers: .control, focus: focus, overlay: .picker, expected: nil),
         KeyRouterCase(
+          name: "Command L with the picker open and \(focus) focused closes it",
+          key: KeyEquivalent("l"), modifiers: .command, focus: focus, overlay: .picker,
+          expected: .pickerClose),
+        KeyRouterCase(
           name: "Tab with the picker open and \(focus) focused does nothing", key: .tab,
           focus: focus, overlay: .picker, expected: .ignore),
       ]
