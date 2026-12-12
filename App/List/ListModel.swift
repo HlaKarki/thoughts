@@ -74,6 +74,8 @@ final class ListModel {
   let strip: LabelStripModel
   private(set) var picker: LabelPickerModel?
   @ObservationIgnored private var pickerReturn: Focus = .input
+  private(set) var nameField: LabelNameModel?
+  @ObservationIgnored private var nameReturn: Focus = .input
   @ObservationIgnored var inputLabels: InputLabels?
   private(set) var entries: [ThoughtEntry] = []
   private(set) var feedback: Feedback?
@@ -91,6 +93,7 @@ final class ListModel {
         isPreviewing = false
         closeMenu()
         closePicker()
+        closeNameField()
         watchForStorage()
       }
     }
@@ -124,6 +127,7 @@ final class ListModel {
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
+  var isNameOpen: Bool { nameField != nil }
   private(set) var isPreviewing = false {
     didSet {
       if isPreviewing != oldValue { onPreviewChange?(isPreviewing ? previewThought : nil) }
@@ -271,7 +275,9 @@ final class ListModel {
   }
 
   var menuItems: [ActionItem] {
-    ActionCatalog.filter(ActionCatalog.items(for: selectedEntries), by: menuQuery)
+    let labels = LabelMenu(selected: strip.selected.count == 1 ? strip.selected[0] : nil)
+    return ActionCatalog.filter(
+      ActionCatalog.items(for: selectedEntries, labels: labels), by: menuQuery)
   }
 
   var hoveredRow: String? {
@@ -308,7 +314,9 @@ final class ListModel {
   }
 
   func reveal(_ names: [String]) {
-    guard !names.isEmpty, focus != .edit, focus != .menu, focus != .picker else { return }
+    guard !names.isEmpty, focus != .edit, focus != .menu, focus != .picker, focus != .name else {
+      return
+    }
     pendingReveal = names
     settleReveal()
   }
@@ -547,6 +555,15 @@ final class ListModel {
     case .pickerClose:
       closePicker()
       return
+    case .newLabel:
+      openNameField(.new)
+      return
+    case .renameLabel(let name):
+      openNameField(.rename(name))
+      return
+    case .nameClose:
+      closeNameField()
+      return
     case .ignore:
       return
     case .menuRun:
@@ -715,7 +732,9 @@ final class ListModel {
 
   @discardableResult
   func fieldDidTakeFocus(_ field: Focus) -> Bool {
-    guard !isMenuOpen || field == .menu, !isPickerOpen || field == .picker else { return false }
+    guard !isMenuOpen || field == .menu, !isPickerOpen || field == .picker,
+      !isNameOpen || field == .name
+    else { return false }
     focus = field
     return true
   }
@@ -798,6 +817,24 @@ final class ListModel {
     dismissPicker(to: pickerReturn == .edit && editing == nil ? .list : pickerReturn)
   }
 
+  func openNameField(_ mode: LabelNameMode) {
+    guard nameField == nil else { return }
+    closeMenu()
+    closePicker()
+    isPreviewing = false
+    nameReturn = focus
+    nameField = LabelNameModel(mode: mode, strip: strip)
+    focus = .name
+  }
+
+  func closeNameField() {
+    guard nameField != nil else { return }
+    nameField = nil
+    keepsFeedback = true
+    focus = nameReturn == .edit && editing == nil ? .list : nameReturn
+    keepsFeedback = false
+  }
+
   private func dismissPicker(to back: Focus) {
     picker = nil
     keepsFeedback = true
@@ -854,7 +891,7 @@ final class ListModel {
     now = Date()
     let gone =
       focus == .edit && editing == nil || focus == .menu && !isMenuOpen
-      || focus == .picker && picker == nil
+      || focus == .picker && picker == nil || focus == .name && nameField == nil
     if gone { focus = .input }
   }
 
@@ -947,6 +984,7 @@ final class ListModel {
     isMenuOpen = false
     menuQuery = ""
     picker = nil
+    nameField = nil
     feedbackTask?.cancel()
     feedbackTask = nil
     if feedback?.kind == .confirmation { feedback = nil }
@@ -977,7 +1015,7 @@ final class ListModel {
   private static func needsStorage(_ command: KeyCommand) -> Bool {
     switch command {
     case .edit, .saveEdit, .toggleDone, .copy, .copyPath, .preview, .openSource, .showInFinder,
-      .delete, .clearDone, .actionsMenu, .menuRun:
+      .delete, .clearDone, .actionsMenu, .menuRun, .deleteLabel:
       true
     default:
       false

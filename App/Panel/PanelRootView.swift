@@ -19,6 +19,7 @@ struct PanelRootView: View {
     .overlay { menuLayer }
     .overlay { suggestionLayer }
     .overlay { pickerLayer }
+    .overlay { nameLayer }
     .clipShape(RoundedRectangle(cornerRadius: PanelBackground.cornerRadius, style: .continuous))
     .background {
       KeyRoutingView { stroke in
@@ -35,6 +36,7 @@ struct PanelRootView: View {
     }
     .animation(.easeOut(duration: PanelController.duration), value: list.isMenuOpen)
     .animation(.easeOut(duration: PanelController.duration), value: list.isPickerOpen)
+    .animation(.easeOut(duration: PanelController.duration), value: list.isNameOpen)
     .animation(.easeOut(duration: PanelController.duration), value: input.attachment != nil)
     .animation(.easeOut(duration: PanelController.duration), value: input.isDropTargeted)
   }
@@ -42,6 +44,7 @@ struct PanelRootView: View {
   private var overlay: PanelOverlay {
     if list.isMenuOpen { return .menu }
     if list.isPickerOpen { return .picker }
+    if list.isNameOpen { return .name }
     return list.focus == .input && input.suggestion != nil ? .suggestions : .none
   }
 
@@ -86,6 +89,25 @@ struct PanelRootView: View {
   }
 
   @ViewBuilder
+  private var nameLayer: some View {
+    if let field = list.nameField {
+      ZStack(alignment: .bottomLeading) {
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { list.perform(.nameClose) }
+        LabelNameField(list: list, field: field)
+          .padding(.leading, PopupMetrics.leading)
+          .padding(
+            .bottom,
+            max(
+              PopupMetrics.bottom,
+              Self.menuBottomInset + inputBoxHeight - InputView.boxHeight + 8))
+      }
+      .transition(.opacity)
+    }
+  }
+
+  @ViewBuilder
   private var menuLayer: some View {
     if list.isMenuOpen {
       ZStack(alignment: .bottomTrailing) {
@@ -107,10 +129,13 @@ struct PanelRootView: View {
       HStack(spacing: 8) {
         SearchField(list: list)
         MoreMenu(
-          preferences: preferences, shared: shared, onClearDone: { list.perform(.clearDone) })
+          preferences: preferences, shared: shared, onClearDone: { list.perform(.clearDone) },
+          onNewLabel: { list.perform(.newLabel) })
       }
       .padding(.horizontal, 12)
-      LabelStrip(strip: list.strip)
+      LabelStrip(
+        strip: list.strip, onRename: { list.perform(.renameLabel($0)) },
+        onDelete: { list.perform(.deleteLabel($0)) })
     }
     .padding(.top, 12)
     .padding(.bottom, 10)

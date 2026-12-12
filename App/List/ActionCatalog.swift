@@ -9,8 +9,32 @@ struct ActionItem: Identifiable, Equatable {
   let destructive: Bool
 }
 
+struct LabelMenu: Equatable {
+  var selected: String?
+}
+
 enum ActionCatalog {
-  static func items(for selection: [ThoughtEntry]) -> [ActionItem] {
+  static func items(for selection: [ThoughtEntry], labels: LabelMenu? = nil) -> [ActionItem] {
+    var items = thoughtItems(for: selection)
+    guard !items.isEmpty, let labels else { return items }
+    let delete = items.last { $0.id == "delete" }
+    items.removeAll { $0.id == "delete" }
+    items.append(item("newLabel", String(localized: "New label…"), "", .newLabel))
+    if let name = labels.selected {
+      items.append(
+        item(
+          "renameLabel", String(localized: "Rename \u{201C}\(name)\u{201D}…"), "",
+          .renameLabel(name)))
+      items.append(
+        item(
+          "deleteLabel", String(localized: "Delete \u{201C}\(name)\u{201D}"), "",
+          .deleteLabel(name)))
+    }
+    if let delete { items.append(delete) }
+    return items
+  }
+
+  private static func thoughtItems(for selection: [ThoughtEntry]) -> [ActionItem] {
     guard !selection.isEmpty else { return [] }
     let thoughts = selection.compactMap(\.thought)
     let single = selection.count == 1

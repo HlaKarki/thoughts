@@ -3,6 +3,8 @@ import SwiftUI
 
 struct LabelStrip: View {
   let strip: LabelStripModel
+  var onRename: (String) -> Void = { _ in }
+  var onDelete: (String) -> Void = { _ in }
   @State private var scroll = StripScroll()
   @State private var frames: [String: CGRect] = [:]
   @State private var dragging: String?
@@ -29,6 +31,10 @@ struct LabelStrip: View {
                   if additive { strip.toggle(name) } else { strip.select(name) }
                 }
               )
+              .contextMenu {
+                Button(String(localized: "Rename \u{201C}\(name)\u{201D}…")) { onRename(name) }
+                Button(String(localized: "Delete \u{201C}\(name)\u{201D}")) { onDelete(name) }
+              }
               .id(name)
               .opacity(dragging == name ? 0.5 : 1)
               .onGeometryChange(for: CGRect.self) {

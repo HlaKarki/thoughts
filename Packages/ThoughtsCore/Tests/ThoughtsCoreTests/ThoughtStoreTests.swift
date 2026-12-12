@@ -305,6 +305,23 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
   #expect(!fx.text(open.file).contains("cleared: true"))
 }
 
+@Test func clearingDoneOnlyTouchesTheGivenThoughts() throws {
+  let fx = Fixture()
+  let first = fx.addText("a", created: Date(timeIntervalSince1970: 1_700_000_000))
+  let second = fx.addText("b", created: Date(timeIntervalSince1970: 1_700_000_100))
+  _ = try fx.store.setDone(true, for: first.id, at: Date())
+  _ = try fx.store.setDone(true, for: second.id, at: Date())
+  var cleared: [Thought] = []
+  try fx.store.clearingDone(only: [second.id], landing: &cleared)
+  #expect(cleared.map(\.id) == [second.id])
+  for case .thought(let thought) in try fx.store.entries() {
+    #expect(thought.cleared == (thought.id == second.id))
+  }
+  var rest: [Thought] = []
+  try fx.store.clearingDone(only: nil, landing: &rest)
+  #expect(rest.map(\.id) == [first.id])
+}
+
 @Test func deleteTrashesMarkdownAndImage() throws {
   let fx = Fixture()
   let png = encoded(grayImage(width: 20, height: 20), as: .png)

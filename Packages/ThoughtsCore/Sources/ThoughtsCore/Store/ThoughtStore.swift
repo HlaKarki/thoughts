@@ -130,7 +130,12 @@ public struct ThoughtStore: Sendable {
   }
 
   public func clearingDone(landing cleared: inout [Thought]) throws {
-    for case .thought(var thought) in try entries() where thought.done != nil && !thought.cleared {
+    try clearingDone(only: nil, landing: &cleared)
+  }
+
+  public func clearingDone(only ids: Set<ThoughtID>?, landing cleared: inout [Thought]) throws {
+    for case .thought(var thought) in try entries()
+    where thought.done != nil && !thought.cleared && ids?.contains(thought.id) != false {
       thought.cleared = true
       cleared.append(try rewrite(thought))
     }

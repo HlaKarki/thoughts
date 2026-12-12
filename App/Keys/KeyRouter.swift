@@ -9,6 +9,7 @@ enum KeyRouter {
     let modifiers = press.modifiers
     if press.key == .escape, modifiers.isEmpty {
       if overlay == .picker { return .pickerClose }
+      if overlay == .name { return .nameClose }
       if overlay == .suggestions { return .suggestClose }
       return escape(
         focus: focus, hasAttachment: hasAttachment, labelIsSelected: labelIsSelected,
@@ -18,7 +19,7 @@ enum KeyRouter {
       return .stepLabel(delta)
     }
     if press.key == KeyEquivalent("f"), modifiers == .command, focus != .menu, focus != .edit,
-      focus != .picker
+      focus != .picker, focus != .name
     {
       return .focusSearch
     }
@@ -30,6 +31,7 @@ enum KeyRouter {
     case .menu: return menu(press)
     case .edit: return editing(press)
     case .picker: return picker(press)
+    case .name: return name(press)
     }
   }
 
@@ -37,6 +39,7 @@ enum KeyRouter {
     switch overlay {
     case .menu: .menu
     case .picker: .picker
+    case .name: .name
     default: focus
     }
   }
@@ -66,6 +69,7 @@ enum KeyRouter {
     case .menu: .menuClose
     case .edit: .cancelEdit
     case .picker: .pickerClose
+    case .name: .nameClose
     }
   }
 
@@ -105,6 +109,14 @@ enum KeyRouter {
     case (.downArrow, []): .pickerMove(1)
     case (.return, []): .pickerToggle
     case (KeyEquivalent("l"), .command): .pickerClose
+    case (.tab, []), (.tab, .shift): .ignore
+    default: nil
+    }
+  }
+
+  private static func name(_ press: KeyStroke) -> KeyCommand? {
+    switch (press.key, press.modifiers) {
+    case (.return, []): .nameSubmit
     case (.tab, []), (.tab, .shift): .ignore
     default: nil
     }

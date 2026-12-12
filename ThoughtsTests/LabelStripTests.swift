@@ -367,3 +367,48 @@ struct LabelStripTests {
       then: { fixture.model.strip.select(nil) })
   }
 }
+
+@MainActor
+struct LabelManagementTests {
+  @Test func renameKeepsThePositionAndTheSelection() {
+    var saved: [[String]] = []
+    let strip = LabelStripModel(
+      names: ["a", "agent", "z"], store: LabelStripStore(load: { [] }, save: { saved.append($0) }))
+    strip.select("agent")
+    strip.apply(.rename(from: "agent", to: "bots"))
+    #expect(strip.names == ["a", "bots", "z"])
+    #expect(strip.selected == ["bots"])
+    #expect(saved.last == ["a", "bots", "z"])
+  }
+
+  @Test func mergeDropsTheSourceAndSendsTheStripBackToAll() {
+    let strip = LabelStripModel(names: ["agent", "work"])
+    strip.select("agent")
+    strip.apply(.rename(from: "agent", to: "work"))
+    #expect(strip.names == ["work"])
+    #expect(strip.selected == [])
+  }
+
+  @Test func deleteDropsTheLabelAndKeepsOtherSelections() {
+    let strip = LabelStripModel(names: ["agent", "work", "home"])
+    strip.select("agent")
+    strip.toggle("home")
+    strip.apply(.delete("agent"))
+    #expect(strip.names == ["work", "home"])
+    #expect(strip.selected == ["home"])
+  }
+
+  @Test func menuItemsCarryTheSelectedLabelOnlyWhenThereIsOne() {
+    let thought = ActionCatalogTests.thought()
+    let own: (ActionItem) -> Bool = { ["newLabel", "renameLabel", "deleteLabel"].contains($0.id) }
+    let one = ActionCatalog.items(for: [thought], labels: LabelMenu(selected: "agent"))
+    #expect(
+      one.filter(own).map(\.title) == [
+        "New label…", "Rename \u{201C}agent\u{201D}…", "Delete \u{201C}agent\u{201D}",
+      ])
+    #expect(one.last?.id == "delete")
+    let none = ActionCatalog.items(for: [thought], labels: LabelMenu(selected: nil))
+    #expect(none.filter(own).map(\.title) == ["New label…"])
+    #expect(!ActionCatalog.items(for: [thought]).contains(where: own))
+  }
+}

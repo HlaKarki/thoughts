@@ -16,6 +16,8 @@ struct PickerItem: Equatable {
 
 enum LabelEdit: Equatable {
   case set(rows: [Thought], add: [String], remove: [String])
+  case rename(from: String, to: String)
+  case delete(String)
 }
 
 @MainActor
@@ -110,6 +112,16 @@ final class LabelPickerModel {
       write(Self.retagged(current().first ?? [], add: add, remove: remove))
       return .set(rows: [], add: add, remove: remove)
     }
+  }
+
+  nonisolated static func renamed(_ tags: [String], from: String, to: String) -> [String] {
+    let wanted = LabelRules.key(from)
+    return LabelRules.unique(tags.map { LabelRules.key($0) == wanted ? to : $0 })
+  }
+
+  nonisolated static func deleted(_ tags: [String], name: String) -> [String] {
+    let dropped = LabelRules.key(name)
+    return tags.filter { LabelRules.key($0) != dropped }
   }
 
   nonisolated static func retagged(_ tags: [String], add: [String], remove: [String]) -> [String] {

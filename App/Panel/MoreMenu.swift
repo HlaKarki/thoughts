@@ -5,6 +5,7 @@ struct MoreMenu: View {
   @Bindable var preferences: Preferences
   let shared: SharedMenuItems
   var onClearDone: (() -> Void)?
+  var onNewLabel: (() -> Void)?
 
   private var updateAvailable: Bool { shared.isUpdateWaiting }
 
@@ -24,6 +25,8 @@ struct MoreMenu: View {
         Divider()
       }
       Toggle("Keep open", isOn: $preferences.keepOpen)
+      Button("New label…") { onNewLabel?() }
+        .disabled(onNewLabel == nil)
       Button("Clear done") { onClearDone?() }
         .disabled(onClearDone == nil)
       Divider()

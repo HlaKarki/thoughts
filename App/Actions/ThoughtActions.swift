@@ -45,6 +45,8 @@ final class ThoughtActions {
     case .showInFinder: showInFinder()
     case .saveEdit: saveEdit()
     case .pickerToggle: togglePicked()
+    case .nameSubmit: submitName()
+    case .deleteLabel(let name): relabel(.delete(name))
     default: break
     }
   }
@@ -188,11 +190,16 @@ final class ThoughtActions {
       list.tell(error.localizedDescription)
       return
     }
+    let ids: Set<ThoughtID>? =
+      list.strip.isFiltering || list.isSearching
+      ? Set(list.visible.compactMap { $0.thought?.id }) : nil
+    let label =
+      list.strip.hashPrefix == nil && list.strip.selected.count == 1 ? list.strip.selected[0] : nil
     run(
       { store in
         var cleared: [Thought] = []
         do {
-          try store.clearingDone(landing: &cleared)
+          try store.clearingDone(only: ids, landing: &cleared)
           return Attempt(value: cleared.isEmpty ? nil : cleared)
         } catch {
           return Attempt(value: cleared.isEmpty ? nil : cleared, failure: error)
@@ -210,10 +217,31 @@ final class ThoughtActions {
       },
       finish: { [self] cleared in
         record(.amend(cleared.map(Reversal.cleared)))
-        list.confirm(
-          String(localized: "Cleared the done thoughts. Press ⌘Z to bring them back."),
-          lingers: true)
+        list.confirm(Self.clearedLine(count: cleared.count, label: label), lingers: true)
       })
+  }
+
+  private static func clearedLine(count: Int, label: String?) -> String {
+    guard let label else {
+      return String(localized: "Cleared the done thoughts. Press ⌘Z to bring them back.")
+    }
+    return count == 1
+      ? String(localized: "Cleared 1 done thought in \(label). Press ⌘Z to bring it back.")
+      : String(
+        localized: "Cleared \(count) done thoughts in \(label). Press ⌘Z to bring them back.")
+  }
+
+  private func submitName() {
+    guard let field = list.nameField else { return }
+    switch field.submit() {
+    case .stay:
+      break
+    case .done:
+      list.closeNameField()
+    case .edit(let edit):
+      list.closeNameField()
+      relabel(edit)
+    }
   }
 
   private func togglePicked() {
@@ -226,7 +254,93 @@ final class ThoughtActions {
   }
 
   func relabel(_ edit: LabelEdit) {
-    guard case .set(let rows, let add, let remove) = edit else { return }
+    switch edit {
+    case .set(let rows, let add, let remove):
+      relabelRows(edit, rows: rows, add: add, remove: remove)
+    case .rename(let from, let to):
+      relabelFolder(edit, label: from) { LabelPickerModel.renamed($0, from: from, to: to) }
+    case .delete(let name):
+      relabelFolder(edit, label: name) { LabelPickerModel.deleted($0, name: name) }
+    }
+  }
+
+  private func relabelFolder(
+    _ edit: LabelEdit, label: String, retag: @escaping @Sendable ([String]) -> [String]
+  ) {
+    guard let store = makeStore() else { return }
+    let shown = list.visible.map(\.fileName)
+    list.strip.apply(edit)
+    list.strip.holdVisible(shown)
+    run(
+      { store in
+        var amendments: [Amendment] = []
+        var before: [ThoughtID: [String]] = [:]
+        var unreadable = 0
+        for entry in try store.entries() {
+          switch entry {
+          case .thought(let fresh):
+            let tags = retag(fresh.tags)
+            guard tags != fresh.tags else { continue }
+            before[fresh.id] = fresh.tags
+            amendments.append(
+              Amendment(
+                id: fresh.id, file: fresh.file, expected: fresh.version, change: .tags(tags)))
+          case .malformed(let file, _):
+            let text = try? String(contentsOf: file, encoding: .utf8)
+            if text?.range(of: label, options: .caseInsensitive) != nil { unreadable += 1 }
+          }
+        }
+        let outcome = try store.amendEach(amendments)
+        let reversals = outcome.applied.map { thought in
+          Reversal(
+            id: thought.id, file: thought.file, version: thought.version,
+            applied: .tags(thought.tags), previous: .tags(before[thought.id] ?? []))
+        }
+        return Attempt(
+          value: Relabelled(
+            applied: outcome.applied, reversals: reversals,
+            skipped: unreadable + outcome.skipped.count))
+      },
+      store: store,
+      rollback: { _ in },
+      finish: { [self] result in
+        list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
+        list.replace(result.applied)
+        if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
+        folderChip(edit, applied: result.applied.count, skipped: result.skipped)
+      })
+  }
+
+  private func folderChip(_ edit: LabelEdit, applied: Int, skipped: Int) {
+    guard applied > 0 || skipped > 0 else { return }
+    let thoughts =
+      applied == 1 ? String(localized: "1 thought") : String(localized: "\(applied) thoughts")
+    switch edit {
+    case .rename(let from, let to):
+      if skipped > 0 {
+        list.tell(String(localized: "Renamed in \(thoughts), skipped \(skipped)"))
+      } else {
+        list.confirm(
+          String(
+            localized:
+              "Renamed \u{201C}\(from)\u{201D} to \u{201C}\(to)\u{201D} in \(thoughts). Press ⌘Z to undo."
+          ), lingers: true)
+      }
+    case .delete(let name):
+      if skipped > 0 {
+        list.tell(String(localized: "Deleted from \(thoughts), skipped \(skipped)"))
+      } else {
+        list.confirm(
+          String(
+            localized: "Deleted \u{201C}\(name)\u{201D} from \(thoughts). Press ⌘Z to undo."),
+          lingers: true)
+      }
+    case .set:
+      break
+    }
+  }
+
+  private func relabelRows(_ edit: LabelEdit, rows: [Thought], add: [String], remove: [String]) {
     var seen: Set<ThoughtID> = []
     let unique = rows.filter { seen.insert($0.id).inserted }
     guard !unique.isEmpty, let store = makeStore() else { return }

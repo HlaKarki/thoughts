@@ -77,14 +77,16 @@ struct ActionsMenu: View {
           .foregroundStyle(Color(nsColor: .labelColor))
           .lineLimit(1)
         Spacer(minLength: 8)
-        Text(verbatim: item.shortcut)
-          .font(.system(size: 11))
-          .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-          .padding(.horizontal, 4)
-          .frame(minWidth: 16, minHeight: 16)
-          .background(
-            highlighted ? Color.primary.opacity(0.1) : Color.primary.opacity(0.07),
-            in: RoundedRectangle(cornerRadius: 4))
+        if !item.shortcut.isEmpty {
+          Text(verbatim: item.shortcut)
+            .font(.system(size: 11))
+            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+            .padding(.horizontal, 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(
+              highlighted ? Color.primary.opacity(0.1) : Color.primary.opacity(0.07),
+              in: RoundedRectangle(cornerRadius: 4))
+        }
       }
       .padding(.horizontal, 8)
       .frame(height: Self.rowHeight)

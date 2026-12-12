@@ -72,6 +72,8 @@ struct ActionBar: View {
         Hint(label: "Check", key: "↵"), Hint(label: "Move", key: "↑↓"),
         Hint(label: "Done", key: "esc"),
       ]
+    case .name:
+      return [Hint(label: "Save", key: "↵"), Hint(label: "Cancel", key: "esc")]
     case .edit:
       return [
         Hint(label: "Save", key: "↵"),

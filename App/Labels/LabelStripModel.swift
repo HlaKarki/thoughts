@@ -117,7 +117,39 @@ final class LabelStripModel {
     switch edit {
     case .set(_, let add, _):
       for name in add { self.add(name) }
+    case .rename(let from, let to):
+      rename(from, to: to)
+    case .delete(let name):
+      remove(name)
     }
+  }
+
+  private func rename(_ from: String, to: String) {
+    let fromKey = LabelRules.key(from)
+    let toKey = LabelRules.key(to)
+    guard let index = names.firstIndex(where: { LabelRules.key($0) == fromKey }) else {
+      add(to)
+      return
+    }
+    var next = names
+    if fromKey != toKey, names.contains(where: { LabelRules.key($0) == toKey }) {
+      next.remove(at: index)
+      selected = selected.filter { LabelRules.key($0) != fromKey }
+    } else {
+      next[index] = to
+      selected = selected.map { LabelRules.key($0) == fromKey ? to : $0 }
+    }
+    names = next
+    persist(next)
+  }
+
+  private func remove(_ name: String) {
+    let key = LabelRules.key(name)
+    let next = names.filter { LabelRules.key($0) != key }
+    selected = selected.filter { LabelRules.key($0) != key }
+    guard next != names else { return }
+    names = next
+    persist(next)
   }
 
   func step(_ delta: Int) {
