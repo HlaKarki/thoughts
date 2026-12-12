@@ -6,9 +6,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ### Added
 
-- `thoughts add --label` puts labels on a thought and `thoughts list --label` shows thoughts with any of them. Agents get the same through the `labels` argument of add_thought and list_thoughts.
-- A strip of labels under the search field filters the list. Click a label, ⌘-click to add another, press ⌃⇥ to step through them, or type `#` in search.
-- Each row shows its labels as small tags under the text, with +N when they do not fit.
+- Labels: make your own, give them to thoughts as you save or later, and pick one in the strip to see only those thoughts.
 
 ## 1.3.0 (2026-12-07)
 
