@@ -358,11 +358,11 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
 
 @Test func rewritesKeepUnknownKeys() throws {
   let fx = Fixture()
-  let file = fx.writeFrontMatter(id: "tagged01", extra: "tags: [a, b]\n")
+  let file = fx.writeFrontMatter(id: "tagged01", extra: "topics: [a, b]\n")
   let id = ThoughtID(rawValue: "tagged01")!
   _ = try fx.store.setDone(true, for: id, at: Date())
   let text = fx.text(file)
-  #expect(text.contains("tags:"))
+  #expect(text.contains("topics:"))
   #expect(text.contains("- a") || text.contains("[a, b]"))
 }
 
