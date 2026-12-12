@@ -2,30 +2,52 @@ import SwiftUI
 
 enum KeyRouter {
   static func command(
-    for press: KeyStroke, focus: Focus, menuIsOpen: Bool, inputIsEmpty: Bool,
-    hasAttachment: Bool
+    for press: KeyStroke, focus: Focus, overlay: PanelOverlay, inputIsEmpty: Bool,
+    hasAttachment: Bool, labelIsSelected: Bool = false, hashtagIsActive: Bool = false
   ) -> KeyCommand? {
-    let focus = menuIsOpen ? .menu : focus
+    let focus = overlay == .menu ? .menu : focus
     let modifiers = press.modifiers
     if press.key == .escape, modifiers.isEmpty {
-      return escape(focus: focus, hasAttachment: hasAttachment)
+      return escape(
+        focus: focus, hasAttachment: hasAttachment, labelIsSelected: labelIsSelected,
+        hashtagIsActive: hashtagIsActive)
+    }
+    if press.key == .tab, let delta = labelStep(modifiers), focus.stepsLabels {
+      return .stepLabel(delta)
     }
     if press.key == KeyEquivalent("f"), modifiers == .command, focus != .menu, focus != .edit {
       return .focusSearch
     }
     switch focus {
     case .input: return input(press, inputIsEmpty: inputIsEmpty)
-    case .search: return search(press)
+    case .search: return search(press, hashtagIsActive: hashtagIsActive)
     case .list: return list(press)
     case .menu: return menu(press)
     case .edit: return editing(press)
     }
   }
 
-  private static func escape(focus: Focus, hasAttachment: Bool) -> KeyCommand {
+  private static func labelStep(_ modifiers: EventModifiers) -> Int? {
+    switch modifiers {
+    case .control: 1
+    case [.control, .shift]: -1
+    default: nil
+    }
+  }
+
+  private static func escape(
+    focus: Focus, hasAttachment: Bool, labelIsSelected: Bool, hashtagIsActive: Bool
+  ) -> KeyCommand {
     switch focus {
-    case .input: hasAttachment ? .removeAttachment : .hidePanel
-    case .search: .clearSearch
+    case .input:
+      if hasAttachment {
+        .removeAttachment
+      } else if labelIsSelected {
+        .backToAll
+      } else {
+        .hidePanel
+      }
+    case .search: hashtagIsActive ? .clearHashtag : .clearSearch
     case .list: .backToInput
     case .menu: .menuClose
     case .edit: .cancelEdit
@@ -40,8 +62,9 @@ enum KeyRouter {
     }
   }
 
-  private static func search(_ press: KeyStroke) -> KeyCommand? {
+  private static func search(_ press: KeyStroke, hashtagIsActive: Bool) -> KeyCommand? {
     switch (press.key, press.modifiers) {
+    case (.tab, []) where hashtagIsActive: .pickHashtag
     case (.downArrow, []), (.return, []), (.return, .shift): .move(1)
     default: nil
     }

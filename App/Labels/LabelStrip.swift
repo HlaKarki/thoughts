@@ -1,0 +1,135 @@
+import AppKit
+import SwiftUI
+
+struct LabelStrip: View {
+  let strip: LabelStripModel
+  @State private var scroll = StripScroll()
+
+  static let height: CGFloat = 24
+  static let fade: CGFloat = 32
+  static let nameCap: CGFloat = 120
+
+  var body: some View {
+    if strip.isShown {
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 0) {
+            StripTab(
+              text: String(localized: "All"), isSelected: strip.activeNames.isEmpty,
+              onClick: { _ in strip.select(nil) }
+            )
+            .id(Self.allID)
+            ForEach(strip.shownNames, id: \.self) { name in
+              StripTab(
+                text: name, matched: strip.hashPrefix,
+                isSelected: strip.activeNames.contains(name),
+                onClick: { additive in
+                  if additive { strip.toggle(name) } else { strip.select(name) }
+                }
+              )
+              .id(name)
+              .draggable(name)
+              .dropDestination(for: String.self) { items, _ in
+                guard let moved = items.first,
+                  let target = strip.names.firstIndex(of: name)
+                else { return false }
+                strip.move(moved, to: target)
+                return true
+              }
+            }
+          }
+          .padding(.horizontal, 4)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+          } action: {
+            scroll.contentWidth = $0
+          }
+        }
+        .onScrollGeometryChange(for: CGFloat.self) {
+          $0.contentOffset.x
+        } action: { _, offset in
+          scroll.offset = offset
+        }
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.width
+        } action: {
+          scroll.viewportWidth = $0
+        }
+        .mask { fadeMask }
+        .onChange(of: strip.selected) { _, selected in
+          guard let name = selected.last else { return }
+          withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(name, anchor: .center) }
+        }
+        .task {
+          if let name = strip.selected.last { proxy.scrollTo(name, anchor: .center) }
+        }
+      }
+      .frame(height: Self.height)
+    }
+  }
+
+  private static let allID = "\u{0}all"
+
+  private var fadeMask: some View {
+    let leading = scroll.offset > 1
+    let trailing = scroll.offset + scroll.viewportWidth < scroll.contentWidth - 1
+    return HStack(spacing: 0) {
+      LinearGradient(
+        colors: [leading ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing
+      )
+      .frame(width: Self.fade)
+      Rectangle().fill(.black)
+      LinearGradient(
+        colors: [.black, trailing ? .clear : .black], startPoint: .leading, endPoint: .trailing
+      )
+      .frame(width: Self.fade)
+    }
+  }
+}
+
+struct StripScroll: Equatable {
+  var offset: CGFloat = 0
+  var contentWidth: CGFloat = 0
+  var viewportWidth: CGFloat = 0
+}
+
+struct StripTab: View {
+  @Environment(\.colorScheme) private var scheme
+  let text: String
+  var matched: String?
+  let isSelected: Bool
+  let onClick: (Bool) -> Void
+
+  var body: some View {
+    Button {
+      onClick(NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+    } label: {
+      label
+        .font(.system(size: 12))
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .frame(maxWidth: LabelStrip.nameCap)
+        .padding(.horizontal, 8)
+        .frame(height: LabelStrip.height)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(isSelected ? Self.selectedColor(scheme) : Self.restingColor)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  private var label: Text {
+    guard let matched, text.lowercased().hasPrefix(matched.lowercased()) else { return Text(text) }
+    let head = String(text.prefix(matched.count))
+    let tail = String(text.dropFirst(matched.count))
+    return Text(head).bold() + Text(tail)
+  }
+
+  static func selectedColor(_ scheme: ColorScheme) -> Color {
+    scheme == .dark
+      ? Color(red: 0xE6 / 255, green: 0xE6 / 255, blue: 0xE6 / 255)
+      : Color(red: 0x15 / 255, green: 0x15 / 255, blue: 0x15 / 255)
+  }
+
+  static let restingColor = Color(red: 0x8A / 255, green: 0x8A / 255, blue: 0x8A / 255)
+}

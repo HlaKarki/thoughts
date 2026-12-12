@@ -22,8 +22,10 @@ struct PanelRootView: View {
       KeyRoutingView { stroke in
         guard
           let command = KeyRouter.command(
-            for: stroke, focus: list.focus, menuIsOpen: list.isMenuOpen,
-            inputIsEmpty: input.text.isEmpty, hasAttachment: input.attachment != nil)
+            for: stroke, focus: list.focus, overlay: list.isMenuOpen ? .menu : .none,
+            inputIsEmpty: input.text.isEmpty, hasAttachment: input.attachment != nil,
+            labelIsSelected: !list.strip.selected.isEmpty,
+            hashtagIsActive: list.strip.hashPrefix != nil)
         else { return false }
         list.perform(command)
         return true
@@ -52,13 +54,17 @@ struct PanelRootView: View {
   static let menuBottomInset: CGFloat = 74
 
   private var header: some View {
-    HStack(spacing: 8) {
-      SearchField(list: list)
-      MoreMenu(preferences: preferences, shared: shared, onClearDone: { list.perform(.clearDone) })
+    VStack(spacing: 6) {
+      HStack(spacing: 8) {
+        SearchField(list: list)
+        MoreMenu(
+          preferences: preferences, shared: shared, onClearDone: { list.perform(.clearDone) })
+      }
+      .padding(.horizontal, 12)
+      LabelStrip(strip: list.strip)
     }
     .padding(.top, 12)
     .padding(.bottom, 10)
-    .padding(.horizontal, 12)
     .background { PanelGrabArea() }
   }
 
@@ -67,6 +73,10 @@ struct PanelRootView: View {
     Group {
       if !list.visible.isEmpty {
         ThoughtListView(model: list)
+      } else if let message = list.emptyFilterMessage {
+        NoMatchesView(text: message)
+          .allowsHitTesting(false)
+          .background { PanelGrabArea() }
       } else if list.isSearching {
         NoMatchesView()
           .allowsHitTesting(false)

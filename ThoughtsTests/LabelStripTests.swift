@@ -1,0 +1,267 @@
+import AppKit
+import SwiftUI
+import Testing
+import ThoughtsCore
+
+@testable import Thoughts
+
+@MainActor
+@Suite(.throwaway)
+struct LabelStripTests {
+  private func thought(_ name: String, tags: [String]) -> Thought {
+    Thought(
+      id: ThoughtID(rawValue: name)!, created: ListFixture.now, content: .text(name), tags: tags,
+      file: URL(fileURLWithPath: "/tmp/\(name).md"),
+      version: FileVersion(modified: ListFixture.now, size: 1))
+  }
+
+  @Test func selectToggleStep() {
+    let strip = LabelStripModel(names: ["agent", "work", "home"])
+    strip.select("work")
+    #expect(strip.selected == ["work"])
+    strip.select("work")
+    #expect(strip.selected == [])
+    strip.select("agent")
+    strip.toggle("home")
+    #expect(strip.selected == ["agent", "home"])
+    strip.select(nil)
+    strip.step(-1)
+    #expect(strip.selected == ["home"])
+    strip.step(1)
+    #expect(strip.selected == [])
+  }
+
+  @Test func admitsEitherLabelAndStickyRows() {
+    let strip = LabelStripModel(names: ["agent", "work", "home"])
+    strip.select("agent")
+    strip.toggle("home")
+    #expect(strip.admits(thought("h.md", tags: ["Home"]), name: "h.md"))
+    #expect(!strip.admits(thought("w.md", tags: ["work"]), name: "w.md"))
+    strip.holdVisible(["w.md"])
+    #expect(strip.admits(thought("w.md", tags: ["work"]), name: "w.md"))
+    strip.select("work")
+    #expect(!strip.admits(thought("a.md", tags: ["agent"]), name: "a.md"))
+    strip.select(nil)
+    strip.select("agent")
+    #expect(!strip.admits(thought("w.md", tags: ["work"]), name: "w.md"))
+  }
+
+  @Test func defaultPickedOnlyForOneLabel() {
+    let strip = LabelStripModel(names: ["agent", "work", "home"])
+    #expect(strip.defaultPicked == [])
+    strip.select("agent")
+    #expect(strip.defaultPicked == ["agent"])
+    strip.toggle("home")
+    #expect(strip.defaultPicked == [])
+  }
+
+  @Test func hashPrefixInSearch() {
+    #expect(HashtagToken.searchPrefix(in: "#ag fix", names: ["agent"])! == ("ag", "fix"))
+    #expect(HashtagToken.searchPrefix(in: "fix #AG", names: ["agent"])! == ("AG", "fix"))
+    #expect(HashtagToken.searchPrefix(in: "#zz fix", names: ["agent"]) == nil)
+    #expect(HashtagToken.searchPrefix(in: "# fix", names: ["agent"]) == nil)
+  }
+
+  @Test func hashPrefixNarrowsTheStrip() {
+    let strip = LabelStripModel(names: ["agent", "work", "area"])
+    strip.hashPrefix = "a"
+    #expect(strip.shownNames == ["agent", "area"])
+    #expect(strip.activeNames == ["agent", "area"])
+  }
+
+  @Test func refreshKeepsSavedOrderAndWritesOnlyChanges() throws {
+    let fixture = try ListFixture()
+    let catalog = LabelCatalog(location: fixture.location)
+    try catalog.setOrder(["work", "agent"], for: fixture.folder)
+    try fixture.addText("a", daysAgo: 1, tags: ["zeta", "agent"])
+    try fixture.addText("b", daysAgo: 2, tags: ["Beta"])
+    try fixture.reload()
+    #expect(fixture.model.strip.names == ["work", "agent", "Beta", "zeta"])
+    #expect(try catalog.order(for: fixture.folder) == ["work", "agent", "Beta", "zeta"])
+  }
+
+  @Test func filterAndSearchIntersect() async throws {
+    let fixture = try ListFixture()
+    try fixture.addText("buy milk", daysAgo: 4, tags: ["work"])
+    try fixture.addText("buy milk too", daysAgo: 3, tags: ["home"])
+    try fixture.addText("call mom", daysAgo: 2, tags: ["work"])
+    try fixture.reload()
+    fixture.model.strip.select("work")
+    #expect(fixture.model.visible.count == 2)
+    fixture.model.query = "milk"
+    #expect(fixture.model.visible.count == 1)
+    #expect(fixture.model.visible.first?.thought?.tags == ["work"])
+  }
+
+  @Test func newThoughtStaysVisibleUnderFilter() async throws {
+    let fixture = try ListFixture()
+    try fixture.addText("one", daysAgo: 2, tags: ["agent"])
+    try fixture.reload()
+    fixture.model.strip.select("agent")
+    fixture.model.start()
+    defer { fixture.model.panelDidHide() }
+    fixture.input.text = "plain thought"
+    await fixture.input.submit()
+    try fixture.reload()
+    #expect(fixture.model.visible.count == 2)
+    fixture.model.strip.select(nil)
+    fixture.model.strip.select("agent")
+    #expect(fixture.model.visible.count == 1)
+  }
+
+  @Test func refreshKeepsRowsThatStoppedMatching() throws {
+    let fixture = try ListFixture()
+    let first = try fixture.addText("one", daysAgo: 2, tags: ["agent"])
+    try fixture.addText("two", daysAgo: 1, tags: ["agent"])
+    try fixture.reload()
+    fixture.model.strip.select("agent")
+    #expect(fixture.model.visible.count == 2)
+    try fixture.retag(first, to: [])
+    try fixture.reload()
+    #expect(fixture.model.visible.count == 2)
+    fixture.model.strip.select(nil)
+    fixture.model.strip.select("agent")
+    #expect(fixture.model.visible.count == 1)
+  }
+
+  @Test func pickHashtagInSearch() async throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix the build", daysAgo: 2, tags: ["agent"])
+    try fixture.addText("fix the sink", daysAgo: 1, tags: ["home"])
+    try fixture.reload()
+    fixture.model.focus = .search
+    fixture.model.query = "#ag fix"
+    #expect(fixture.model.strip.hashPrefix == "ag")
+    #expect(fixture.model.visible.count == 1)
+    fixture.model.perform(.pickHashtag)
+    #expect(fixture.model.strip.selected == ["agent"])
+    #expect(fixture.model.query == "fix")
+    #expect(fixture.model.strip.hashPrefix == nil)
+    #expect(fixture.model.visible.count == 1)
+  }
+
+  @Test func clearHashtagKeepsTheRestOfTheQuery() throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix", daysAgo: 1, tags: ["agent"])
+    try fixture.reload()
+    fixture.model.query = "#ag fix"
+    fixture.model.perform(.clearHashtag)
+    #expect(fixture.model.query == "fix")
+    #expect(fixture.model.strip.selected == [])
+  }
+
+  @Test func backToAllClearsTheSelection() throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix", daysAgo: 1, tags: ["agent"])
+    try fixture.reload()
+    fixture.model.strip.select("agent")
+    fixture.model.perform(.backToAll)
+    #expect(fixture.model.strip.selected == [])
+  }
+
+  @Test func stepLabelCommandSteps() throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix", daysAgo: 1, tags: ["agent", "work"])
+    try fixture.reload()
+    fixture.model.perform(.stepLabel(1))
+    #expect(fixture.model.strip.selected == ["agent"])
+    fixture.model.perform(.stepLabel(-1))
+    #expect(fixture.model.strip.selected == [])
+  }
+
+  @Test func emptyFilterSaysSo() throws {
+    let fixture = try ListFixture()
+    let only = try fixture.addText("fix", daysAgo: 1, tags: ["agent"])
+    try fixture.reload()
+    fixture.model.strip.select("agent")
+    #expect(fixture.model.emptyFilterMessage == nil)
+    fixture.model.strip.select(nil)
+    try fixture.retag(only, to: [])
+    try fixture.reload()
+    fixture.model.strip.select("agent")
+    #expect(fixture.model.visible.isEmpty)
+    #expect(fixture.model.emptyFilterMessage == "No thoughts in agent")
+  }
+
+  @Test func controlTabStepsUnlessEditing() {
+    for focus in [Focus.input, .list, .search] {
+      let forward = KeyRouter.command(
+        for: KeyStroke(key: .tab, modifiers: .control), focus: focus, overlay: .none,
+        inputIsEmpty: true, hasAttachment: false)
+      let back = KeyRouter.command(
+        for: KeyStroke(key: .tab, modifiers: [.control, .shift]), focus: focus, overlay: .none,
+        inputIsEmpty: true, hasAttachment: false)
+      #expect(forward == .stepLabel(1))
+      #expect(back == .stepLabel(-1))
+    }
+    #expect(
+      KeyRouter.command(
+        for: KeyStroke(key: .tab, modifiers: .control), focus: .edit, overlay: .none,
+        inputIsEmpty: true, hasAttachment: false) == nil)
+  }
+
+  private func scrolledImage(
+    of fixture: ListFixture, appearance: NSAppearance.Name, name: String
+  ) async throws -> NSBitmapImageRep {
+    let defaults = try Throwaway.defaults()
+    let size = ListSnapshotTests.panelSize
+    let hosting = NSHostingView(
+      rootView: PanelRootView(
+        preferences: Preferences(defaults: defaults), list: fixture.model, input: fixture.input
+      ).background(Color(nsColor: .windowBackgroundColor)))
+    hosting.appearance = NSAppearance(named: appearance)
+    hosting.frame = CGRect(origin: .zero, size: size)
+    let window = NSWindow(
+      contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+    window.contentView = hosting
+    window.appearance = NSAppearance(named: appearance)
+    hosting.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(400))
+    hosting.layoutSubtreeIfNeeded()
+    let url = try SnapshotRenderer.render(view: hosting, name: name)
+    window.contentView = nil
+    return try #require(NSBitmapImageRep(data: Data(contentsOf: url)))
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func stripSnapshot(_ appearance: NSAppearance.Name) async throws {
+    let suffix = appearance == .aqua ? "light" : "dark"
+    let none = try ListFixture()
+    try none.addText("No labels here", daysAgo: 1)
+    try none.reload()
+    #expect(!none.model.strip.isShown)
+    let hidden = try ListSnapshotTests.image(
+      of: none.model, input: none.input, appearance: appearance, name: "strip-hidden-\(suffix)")
+
+    let fixture = try ListFixture()
+    let names = (1...15).map { "label\($0)" }
+    for (offset, name) in names.enumerated() {
+      try fixture.addText("Thought \(name)", daysAgo: Double(offset + 1), tags: [name])
+    }
+    try fixture.addText("Ask the team", daysAgo: 0.5)
+    try fixture.reload()
+    #expect(fixture.model.strip.isShown)
+    fixture.model.strip.select("label10")
+    let shown = try await scrolledImage(
+      of: fixture, appearance: appearance, name: "strip-scrolled-\(suffix)")
+    #expect(shown.tiffRepresentation != hidden.tiffRepresentation)
+    await ListFixture.settle()
+  }
+
+  @Test func stripSnapshotShortAndTyped() async throws {
+    let fixture = try ListFixture()
+    try fixture.addText("fix the build", daysAgo: 2, tags: ["agent"])
+    try fixture.addText(
+      "fix the sink", daysAgo: 1, tags: ["home", "an extremely long label name that is cut off"])
+    try fixture.reload()
+    fixture.model.strip.toggle("agent")
+    fixture.model.strip.toggle("home")
+    _ = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: .aqua, name: "strip-two-light")
+    fixture.model.strip.select(nil)
+    fixture.model.query = "#a"
+    _ = try ListSnapshotTests.image(
+      of: fixture.model, input: fixture.input, appearance: .aqua, name: "strip-hash-light")
+    await ListFixture.settle()
+  }
+}

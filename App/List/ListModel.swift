@@ -64,6 +64,7 @@ final class ListModel {
   @ObservationIgnored var onCommand: ((KeyCommand) -> Void)?
   @ObservationIgnored var onPreviewChange: ((Thought?) -> Void)?
 
+  let strip: LabelStripModel
   private(set) var entries: [ThoughtEntry] = []
   private(set) var feedback: Feedback?
   private(set) var storageProblem: String? {
@@ -135,6 +136,7 @@ final class ListModel {
     didSet {
       guard query != oldValue else { return }
       pendingReveal = []
+      strip.hashPrefix = HashtagToken.searchPrefix(in: query, names: strip.names)?.prefix
       scheduleSearch()
     }
   }
@@ -158,6 +160,10 @@ final class ListModel {
     self.searchDelay = searchDelay
     self.feedbackDelay = feedbackDelay
     self.storageRetry = storageRetry
+    strip = LabelStripModel(
+      store: .catalog(LabelCatalog(location: location), folder: { try location.configuredFolder() })
+    )
+    strip.onFailure = { [weak self] in self?.tell($0) }
   }
 
   var editText: String {
@@ -166,7 +172,7 @@ final class ListModel {
   }
 
   var visible: [ThoughtEntry] {
-    let shown: [ThoughtEntry]
+    var shown: [ThoughtEntry]
     if let matches {
       shown = entries.filter { entry in
         guard case .thought(let thought) = entry else { return false }
@@ -174,6 +180,14 @@ final class ListModel {
       }
     } else {
       shown = entries.filter { !$0.isCleared }
+    }
+    if strip.isFiltering {
+      shown = shown.filter { entry in
+        switch entry {
+        case .thought(let thought): strip.admits(thought, name: entry.fileName)
+        case .malformed: strip.admitsOther(name: entry.fileName)
+        }
+      }
     }
     guard !pendingRemoval.isEmpty else { return shown }
     return shown.filter { !pendingRemoval.contains($0.fileName) }
@@ -212,12 +226,25 @@ final class ListModel {
     }
   }
 
+  var searchText: String {
+    HashtagToken.searchPrefix(in: query, names: strip.names)?.rest ?? query
+  }
+
   var searchTerms: [String] {
-    SearchHighlight.terms(in: query)
+    SearchHighlight.terms(in: searchText)
   }
 
   var isSearching: Bool {
-    !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  var emptyFilterMessage: String? {
+    guard visible.isEmpty, !isSearching, strip.isFiltering else { return nil }
+    return String(localized: "No thoughts in \(strip.activeNames.joined(separator: ", "))")
+  }
+
+  func noteSaved(_ file: URL) {
+    strip.holdVisible([file.lastPathComponent])
   }
 
   var selectedEntries: [ThoughtEntry] {
@@ -308,7 +335,10 @@ final class ListModel {
 
   func load() {
     do {
+      let before = visible.map(\.fileName)
       entries = try index.entries(includeCleared: true)
+      strip.refresh(from: entries)
+      strip.holdVisible(before)
       settlePending()
       now = Date()
       refreshMatches()
@@ -431,6 +461,25 @@ final class ListModel {
     case .clearSearch:
       query = ""
       focus = .input
+    case .stepLabel(let delta):
+      strip.step(delta)
+      return
+    case .backToAll:
+      strip.select(nil)
+      return
+    case .clearHashtag:
+      if let token = HashtagToken.searchPrefix(in: query, names: strip.names) {
+        query = token.rest
+      }
+      return
+    case .pickHashtag:
+      if let token = HashtagToken.searchPrefix(in: query, names: strip.names),
+        let first = HashtagToken.matching(token.prefix, in: strip.names).first
+      {
+        strip.choose(first)
+        query = token.rest
+      }
+      return
     case .backToInput:
       if isPreviewing {
         isPreviewing = false
@@ -690,6 +739,7 @@ final class ListModel {
   }
 
   func storageRepointed() {
+    strip.reloadSaved()
     storageEpoch += 1
     storageProblem = nil
   }
@@ -827,10 +877,10 @@ final class ListModel {
       return
     }
     do {
-      let ids = try index.search(query)
+      let ids = try index.search(searchText)
       matches = Set(ids.map(\.rawValue))
       imageExcerpts = Dictionary(
-        uniqueKeysWithValues: try index.imageTextExcerpts(for: ids, query: query).map {
+        uniqueKeysWithValues: try index.imageTextExcerpts(for: ids, query: searchText).map {
           ($0.key.rawValue, $0.value)
         })
     } catch let error as ThoughtsError {

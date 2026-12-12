@@ -33,8 +33,10 @@ struct EmptyListView: View {
 }
 
 struct NoMatchesView: View {
+  var text = String(localized: "No thoughts found")
+
   var body: some View {
-    Text("No thoughts found")
+    Text(text)
       .font(.system(size: 13))
       .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
       .frame(maxWidth: .infinity, maxHeight: .infinity)
