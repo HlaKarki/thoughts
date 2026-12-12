@@ -851,9 +851,12 @@ private func onlyName(in fx: Fixture) throws -> String? {
 
 @Test func labelFilterMeansEither() throws {
   let fx = Fixture()
-  let a = try fx.store.add(NewThought(content: .text("one"), tags: ["agent"]))
-  let b = try fx.store.add(NewThought(content: .text("two"), tags: ["Work"]))
-  _ = try fx.store.add(NewThought(content: .text("three")))
+  let a = try fx.store.add(
+    NewThought(content: .text("one"), tags: ["agent"], created: Date(timeIntervalSince1970: 1_000)))
+  let b = try fx.store.add(
+    NewThought(content: .text("two"), tags: ["Work"], created: Date(timeIntervalSince1970: 2_000)))
+  _ = try fx.store.add(
+    NewThought(content: .text("three"), created: Date(timeIntervalSince1970: 3_000)))
   _ = try fx.sync.reconcile(nil)
   #expect(try fx.index.search("label:agent label:work") == [a.id, b.id])
   #expect(try fx.index.search("label:AGENT") == [a.id])
