@@ -699,7 +699,18 @@ final class ListModel {
   }
 
   func replace(_ thoughts: [Thought]) {
-    for thought in thoughts { replace(thought) }
+    var updated = entries
+    var positions: [String: Int] = [:]
+    for (position, entry) in updated.enumerated() where positions[entry.fileName] == nil {
+      positions[entry.fileName] = position
+    }
+    var changed = false
+    for thought in thoughts {
+      guard let position = positions[thought.file.lastPathComponent] else { continue }
+      updated[position] = .thought(thought)
+      changed = true
+    }
+    if changed { entries = updated }
   }
 
   private func retagPending(for op: StripOp) {

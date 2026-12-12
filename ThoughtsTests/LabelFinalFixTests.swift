@@ -80,6 +80,28 @@ struct LabelFinalFixTests {
     #expect(fixture.model.labelCounts == ["agent": 1, "work": 1])
   }
 
+  @Test func aBatchReplaceUpdatesKnownThoughtsAndSkipsUnknownOnes() throws {
+    let fixture = try ListFixture()
+    var first = try fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    var second = try fixture.addText("two", daysAgo: 2, tags: ["agent", "work"])
+    try fixture.reload()
+    let stranger = Thought(
+      id: try #require(ThoughtID(rawValue: "stranger")), created: first.created,
+      content: first.content, tags: ["ghost"],
+      file: first.file.deletingLastPathComponent().appendingPathComponent("stranger.md"),
+      version: first.version)
+    first.tags = ["work"]
+    second.tags = []
+    fixture.model.replace([first, stranger, second])
+    #expect(
+      fixture.model.entries.compactMap { $0.thought?.tags }.sorted { $0.count < $1.count } == [
+        [], ["work"],
+      ])
+    #expect(fixture.model.labelCounts == ["work": 1])
+    #expect(fixture.model.thoughtCount(carrying: "agent") == 0)
+    #expect(fixture.model.thoughtCount(carrying: "ghost") == 0)
+  }
+
   @Test func clearDoneUnderAFilterSaysNothingHere() async throws {
     let rig = try ThoughtActionsTests.rig()
     try rig.fixture.addText("finished", daysAgo: 3, done: true, tags: ["agent"])
