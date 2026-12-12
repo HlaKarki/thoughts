@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ThoughtsCore
 
 struct LabelStrip: View {
   let strip: LabelStripModel
@@ -31,6 +32,15 @@ struct LabelStrip: View {
                   if additive { strip.toggle(name) } else { strip.select(name) }
                 }
               )
+              .accessibilityAction(named: String(localized: "Add to filter")) {
+                strip.addToFilter(name)
+              }
+              .accessibilityAction(named: String(localized: "Move left")) {
+                strip.nudge(name, by: -1)
+              }
+              .accessibilityAction(named: String(localized: "Move right")) {
+                strip.nudge(name, by: 1)
+              }
               .contextMenu {
                 Button(String(localized: "Rename \u{201C}\(name)\u{201D}…")) { onRename(name) }
                 Button(String(localized: "Delete \u{201C}\(name)\u{201D}")) { onDelete(name) }
@@ -142,10 +152,15 @@ struct StripTab: View {
   }
 
   private var label: Text {
-    guard let matched, text.lowercased().hasPrefix(matched.lowercased()) else { return Text(text) }
-    let head = String(text.prefix(matched.count))
-    let tail = String(text.dropFirst(matched.count))
-    return Text(head).bold() + Text(tail)
+    guard let matched, let length = Self.matchedLength(of: text, matched: matched) else {
+      return Text(text)
+    }
+    return Text(String(text.prefix(length))).bold() + Text(String(text.dropFirst(length)))
+  }
+
+  static func matchedLength(of text: String, matched: String) -> Int? {
+    let wanted = LabelRules.key(matched)
+    return (0...text.count).first { LabelRules.key(String(text.prefix($0))) == wanted }
   }
 
   static func selectedColor(_ scheme: ColorScheme) -> Color {

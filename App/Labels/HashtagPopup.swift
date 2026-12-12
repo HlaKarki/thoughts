@@ -45,6 +45,20 @@ struct HashtagPopup: View {
     .popupCard()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Label suggestions")
+    .onAppear {
+      LabelAnnouncement.post(LabelAnnouncement.opened(count: names.count))
+    }
+    .onChange(of: highlight) { _, next in
+      if let text = announcement(at: next) { LabelAnnouncement.post(text) }
+    }
+  }
+
+  private func announcement(at offset: Int) -> String? {
+    if names.indices.contains(offset) {
+      return LabelAnnouncement.highlighted(name: names[offset], count: counts[offset])
+    }
+    if offset == names.count, let make { return LabelAnnouncement.makeRow(name: make) }
+    return nil
   }
 
   private func row<Content: View>(

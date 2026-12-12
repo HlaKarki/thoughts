@@ -40,6 +40,7 @@ final class LabelStripModel {
   @ObservationIgnored private let store: LabelStripStore?
   @ObservationIgnored var onFailure: (String) -> Void
   @ObservationIgnored var onSelectionChange: () -> Void = {}
+  @ObservationIgnored var onOp: (StripOp) -> Void = { _ in }
   @ObservationIgnored private var hasLoaded = false
   @ObservationIgnored private var suppressed: [String: Int] = [:]
 
@@ -147,7 +148,8 @@ final class LabelStripModel {
 
   @discardableResult
   func perform(_ op: StripOp) -> StripOp {
-    switch op {
+    onOp(op)
+    return switch op {
     case .rename(let from, let to): rename(from, to: to)
     case .delete(let name): remove(name)
     case .insert(let name, let index, let isSelected): insert(name, at: index, selected: isSelected)
@@ -220,6 +222,15 @@ final class LabelStripModel {
     guard next != names else { return }
     names = next
     persist(next)
+  }
+
+  func addToFilter(_ name: String) {
+    if !selected.contains(name) { toggle(name) }
+  }
+
+  func nudge(_ name: String, by delta: Int) {
+    guard hashPrefix == nil, let from = names.firstIndex(of: name) else { return }
+    move(name, to: from + delta)
   }
 
   func admits(_ thought: Thought, name: String) -> Bool {
