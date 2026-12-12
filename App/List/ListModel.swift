@@ -77,7 +77,10 @@ final class ListModel {
   private(set) var nameField: LabelNameModel?
   @ObservationIgnored private var nameReturn: Focus = .input
   @ObservationIgnored var inputLabels: InputLabels?
-  private(set) var entries: [ThoughtEntry] = []
+  private(set) var entries: [ThoughtEntry] = [] {
+    didSet { labelCounts = Self.counts(in: entries) }
+  }
+  private(set) var labelCounts: [String: Int] = [:]
   private(set) var feedback: Feedback?
   private(set) var storageProblem: String? {
     didSet {
@@ -182,6 +185,7 @@ final class ListModel {
       store: .catalog(LabelCatalog(location: location), folder: { try location.configuredFolder() })
     )
     strip.onFailure = { [weak self] in self?.tell($0) }
+    strip.onOp = { [weak self] in self?.retagPending(for: $0) }
   }
 
   var editText: String {
@@ -453,11 +457,15 @@ final class ListModel {
   }
 
   func thoughtCount(carrying name: String) -> Int {
-    let wanted = LabelRules.key(name)
-    return entries.filter { entry in
-      guard let thought = entry.thought, !thought.cleared else { return false }
-      return thought.tags.contains { LabelRules.key($0) == wanted }
-    }.count
+    labelCounts[LabelRules.key(name)] ?? 0
+  }
+
+  private static func counts(in entries: [ThoughtEntry]) -> [String: Int] {
+    var counts: [String: Int] = [:]
+    for case .thought(let thought) in entries where !thought.cleared {
+      for key in Set(thought.tags.map(LabelRules.key)) { counts[key, default: 0] += 1 }
+    }
+    return counts
   }
 
   func perform(_ command: KeyCommand) {
@@ -509,7 +517,7 @@ final class ListModel {
       return
     case .pickHashtag:
       if let token = HashtagToken.searchPrefix(in: query, names: strip.names),
-        let first = HashtagToken.matching(token.prefix, in: strip.names).first
+        let first = HashtagToken.ranked(token.prefix, in: strip.names).first
       {
         strip.choose(first)
         query = token.rest
@@ -694,6 +702,24 @@ final class ListModel {
     for thought in thoughts { replace(thought) }
   }
 
+  private func retagPending(for op: StripOp) {
+    let retag: ([String]) -> [String]
+    switch op {
+    case .rename(let from, let to): retag = { LabelPickerModel.renamed($0, from: from, to: to) }
+    case .delete(let name): retag = { LabelPickerModel.deleted($0, name: name) }
+    case .insert: return
+    }
+    if let inputLabels {
+      let picked = inputLabels.read()
+      if retag(picked) != picked { inputLabels.write(retag(picked)) }
+    }
+    if var session = editing {
+      session.tags = retag(session.tags)
+      session.originalTags = retag(session.originalTags)
+      editing = session
+    }
+  }
+
   private func rebaseEditTags(onto fresh: [String]) {
     guard let session = editing else { return }
     let have = Set(session.tags.map(LabelRules.key))
@@ -843,7 +869,7 @@ final class ListModel {
   }
 
   private func openMenu() {
-    guard !selection.isEmpty, !selectedEntries.isEmpty else {
+    guard selection.isEmpty || !selectedEntries.isEmpty else {
       tell(String(localized: "Select a thought first"))
       return
     }

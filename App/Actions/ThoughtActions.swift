@@ -206,7 +206,9 @@ final class ThoughtActions {
         }
       },
       store: store,
-      emptyNote: String(localized: "Nothing is marked done"),
+      emptyNote: ids == nil
+        ? String(localized: "Nothing is marked done")
+        : String(localized: "Nothing here is marked done"),
       rollback: { _ in },
       fail: { [list] error in
         if let error = error as? ThoughtsError {

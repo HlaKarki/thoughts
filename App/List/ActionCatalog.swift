@@ -16,10 +16,17 @@ struct LabelMenu: Equatable {
 enum ActionCatalog {
   static func items(for selection: [ThoughtEntry], labels: LabelMenu? = nil) -> [ActionItem] {
     var items = thoughtItems(for: selection)
-    guard !items.isEmpty, let labels else { return items }
+    guard let labels else { return items }
+    guard !items.isEmpty else { return selection.isEmpty ? labelItems(labels) : [] }
     let delete = items.last { $0.id == "delete" }
     items.removeAll { $0.id == "delete" }
-    items.append(item("newLabel", String(localized: "New label…"), "", .newLabel))
+    items.append(contentsOf: labelItems(labels))
+    if let delete { items.append(delete) }
+    return items
+  }
+
+  private static func labelItems(_ labels: LabelMenu) -> [ActionItem] {
+    var items = [item("newLabel", String(localized: "New label…"), "", .newLabel)]
     if let name = labels.selected {
       items.append(
         item(
@@ -30,7 +37,6 @@ enum ActionCatalog {
           "deleteLabel", String(localized: "Delete \u{201C}\(name)\u{201D}"), "",
           .deleteLabel(name)))
     }
-    if let delete { items.append(delete) }
     return items
   }
 
