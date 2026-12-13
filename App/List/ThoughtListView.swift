@@ -25,7 +25,10 @@ struct ThoughtListView: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
         .onScrollGeometryChange(for: ListViewport.self, of: ListViewport.init) { old, new in
-          guard old.atBottom, new.height != old.height else { return }
+          guard old.atBottom,
+            new.height != old.height
+              || (new.top == old.top && new.contentHeight != old.contentHeight)
+          else { return }
           position.scrollTo(edge: .bottom)
         }
         .onChange(of: model.addedCount) {
@@ -97,11 +100,15 @@ struct ThoughtListView: View {
   }
 
   private struct ListViewport: Equatable {
+    let top: CGFloat
     let height: CGFloat
+    let contentHeight: CGFloat
     let atBottom: Bool
 
     init(_ geometry: ScrollGeometry) {
+      top = geometry.contentOffset.y
       height = geometry.containerSize.height
+      contentHeight = geometry.contentSize.height
       atBottom = geometry.visibleRect.maxY >= geometry.contentSize.height - 1
     }
   }

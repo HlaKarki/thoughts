@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ThoughtsCore
 
 @testable import Thoughts
 
@@ -235,6 +236,29 @@ struct PanelReportTests {
       let list = try #require(harness.listScroller)
       #expect(harness.list.strip.isShown == labelled)
       #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list))")
+    }
+  }
+
+  @Test func theListKeepsItsBottomWhenTheNewestThoughtGrowsInPlace() async throws {
+    try await PanelHarness.run { harness in
+      try harness.fixture.addText("older", daysAgo: 50, tags: ["work"])
+      var newest: Thought?
+      for number in 1...40 {
+        newest = try harness.fixture.addText("thought \(number)", daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      let viewport = list.contentSize.height
+      let rows = try #require(list.documentView).bounds.height
+      #expect(harness.list.strip.isShown)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the show")
+      try harness.fixture.retag(try #require(newest), to: ["work"])
+      try harness.fixture.reload()
+      await harness.settle("after the retag")
+      #expect(list.contentSize.height == viewport)
+      #expect(try #require(list.documentView).bounds.height > rows)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the retag")
     }
   }
 
