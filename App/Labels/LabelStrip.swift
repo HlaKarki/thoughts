@@ -80,6 +80,10 @@ struct LabelStrip: View {
           let target = selected.last ?? Self.allID
           withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(target, anchor: .center) }
         }
+        .onChange(of: strip.hashPrefix == nil) { _, showsEveryLabel in
+          guard showsEveryLabel else { return }
+          proxy.scrollTo(strip.selected.last ?? Self.allID, anchor: .center)
+        }
         .task {
           if let name = strip.selected.last { proxy.scrollTo(name, anchor: .center) }
         }
