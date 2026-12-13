@@ -96,15 +96,18 @@ struct ActionBar: View {
         ]
       }
       if hasAttachment {
-        return [Hint(label: "Add", key: "↵"), Hint(label: "Remove image", key: "esc")]
+        return [
+          Hint(label: "Add", key: "↵"), Hint(label: "Label", key: "⌘L"),
+          Hint(label: "Remove image", key: "esc"),
+        ]
       }
       var hints: [Hint] = []
       if inputIsEmpty {
         if hasEntries { hints.append(Hint(label: "Select", key: "↑")) }
-        hints.append(Hint(label: "Label", key: "⌘L"))
       } else {
         hints.append(Hint(label: "Add", key: "↵"))
       }
+      hints.append(Hint(label: "Label", key: "⌘L"))
       if hasEntries { hints.append(Hint(label: "Search", key: "⌘F")) }
       hints.append(Hint(label: "Hide", key: "esc"))
       return hints

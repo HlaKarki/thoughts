@@ -58,6 +58,7 @@ struct PickedLabelAdd: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .help("Label ⌘L")
     .accessibilityLabel("Add a label")
   }
 }
@@ -76,6 +77,7 @@ struct TagButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .help("Label ⌘L")
     .accessibilityLabel("Add a label")
   }
 }

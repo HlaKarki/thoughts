@@ -22,10 +22,15 @@ struct ActionBarLayoutTests {
   nonisolated static let cases = [
     Case(
       name: "input with text and entries", focus: .input, hasEntries: true, inputIsEmpty: false,
-      width: 360, hints: [["Add", "↵"], ["Search", "⌘F"], ["Hide", "esc"]]),
+      width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Search", "⌘F"], ["Hide", "esc"]]),
     Case(
       name: "input with text and no entries", focus: .input, hasEntries: false,
-      inputIsEmpty: false, width: 360, hints: [["Add", "↵"], ["Hide", "esc"]]),
+      inputIsEmpty: false, width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Hide", "esc"]]),
+    Case(
+      name: "image attached", focus: .input, hasEntries: true, inputIsEmpty: false, width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Remove image", "esc"]], hasAttachment: true),
     Case(
       name: "empty input with entries", focus: .input, hasEntries: true, inputIsEmpty: true,
       width: 360, hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Hide", "esc"]]),
