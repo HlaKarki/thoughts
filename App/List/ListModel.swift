@@ -190,7 +190,7 @@ final class ListModel {
     )
     strip.onFailure = { [weak self] in self?.tell($0) }
     strip.onOp = { [weak self] in self?.retagPending(for: $0) }
-    strip.onNamesChange = { [weak self] in self?.syncHashPrefix() }
+    strip.onNamesChange = { [weak self] in self?.namesDidChange() }
   }
 
   var editText: String {
@@ -272,6 +272,12 @@ final class ListModel {
 
   private func syncHashPrefix() {
     strip.hashPrefix = HashtagToken.searchPrefix(in: query, names: strip.names)?.prefix
+  }
+
+  private func namesDidChange() {
+    let before = strip.hashPrefix
+    syncHashPrefix()
+    if strip.hashPrefix != before { scheduleSearch() }
   }
 
   func noteSaved(_ file: URL) {

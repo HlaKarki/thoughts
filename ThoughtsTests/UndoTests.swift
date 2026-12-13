@@ -1068,6 +1068,25 @@ extension UndoTests {
     #expect(model.strip.hashPrefix == "pro")
   }
 
+  @Test func deletingALabelNoThoughtCarriesRerunsTheHashSearch() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    let match = try rig.fixture.addText("pro tips", daysAgo: 2)
+    try rig.fixture.addText("fix the sink", daysAgo: 1)
+    try rig.fixture.reload()
+    model.strip.add("project")
+    model.query = "#pro"
+    #expect(model.visible.isEmpty)
+    model.perform(.deleteLabel("project"))
+    await rig.actions.pending?.value
+    #expect(model.strip.hashPrefix == nil)
+    #expect(model.visible.map(\.fileName) == [match.file.lastPathComponent])
+    rig.actions.undoManager.undo()
+    #expect(model.strip.hashPrefix == "pro")
+    #expect(model.visible.isEmpty)
+  }
+
   @Test func deletingAndRenamingALabelWithNoThoughtsIsStillOneUndoStep() async throws {
     let rig = try Self.rig()
     let model = rig.fixture.model
