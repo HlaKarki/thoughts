@@ -101,6 +101,22 @@ Thoughts never asks for Input Monitoring.
 
 The panel opens at the right edge of the screen. To move it, drag it by an empty part. Drop it near the left or right edge and it snaps there, or leave it anywhere else on the screen. Thoughts remembers where you put it. Click outside the panel or press Esc to hide it.
 
+## Labels
+
+Labels sort your thoughts into groups you name, like work or reading. A thought can have more than one.
+
+To label a thought as you write it, press ⌘L or click the tag button at the end of the text field, then pick labels or type a name to make a new one. You can also type `#` and the start of a label in the text field, then press Tab to pick it from the list that opens. Return saves the text as you typed it, `#` included.
+
+To label thoughts you already saved, select them and press ⌘L, or choose Labels… from ⌘K. To make a label before any thought has it, choose New label… from the ⋯ menu.
+
+Once you have a label, a strip under the search field shows All and every label. Click a label to see only its thoughts, and ⌘-click another to add it. Click All, or the selected label again, to see every thought. ⌃Tab and ⌃⇧Tab step through the strip. When the strip holds more labels than fit, scroll it sideways, or click +N at its right edge to see every label with its number of thoughts. Drag a label to move it along the strip.
+
+While one label is selected, the thoughts you add get that label. Click the × on it in the text field to save a thought without it.
+
+In search, type `#` and the start of a label to narrow the strip to the labels that match, then press Tab to pick the first one. Search also takes `label:work`, next to your other search words.
+
+To rename or delete a label, right-click it in the strip, or select it and press ⌘K. Thoughts changes every file that has the label, and ⌘Z undoes it. Deleting a label never deletes a thought.
+
 ## Menu bar icon
 
 Thoughts lives in the menu bar with no Dock icon and waits until you call it. The menu bar icon is on by default. Its menu has Show Thoughts, Settings…, Check for updates… and Quit Thoughts. To remove it, turn off "Show Thoughts in the menu bar" in Settings or Command-drag it out of the menu bar. The summon key, or opening Thoughts again from Applications, still shows the panel.
@@ -135,8 +151,10 @@ In the panel:
 | Return | Add what you typed as a thought. |
 | ↑ | Select the newest thought, when the field is empty. |
 | ⌘F | Search thoughts. Esc clears the search. |
+| ⌘L | Pick labels for the thought you're writing. |
+| ⌃Tab, ⌃⇧Tab | Show the next or previous label in the strip. |
 | ⌘Z, ⇧⌘Z | Undo or redo your last change: a delete, Clear done, done or not done, or a saved edit. Typing in a field counts too. |
-| Esc | Hide the panel, or remove an attached image first. |
+| Esc | One step per press: remove an attached image, clear `#` from search, go back to All, then hide the panel. |
 
 With a thought selected:
 
@@ -145,6 +163,7 @@ With a thought selected:
 | ↑ ↓ | Move the selection. Hold Shift to select more than one. |
 | Return | Edit the text. Return saves and Esc cancels. |
 | ⌘Return | Mark done, or mark not done. |
+| ⌘L | Add or remove labels. |
 | Space | Preview the thought. |
 | ⌘C | Copy. |
 | ⇧⌘C | Copy the file path. |
@@ -170,6 +189,7 @@ id: ke6s0pcg
 created: 2026-11-22T18:14:03.120-05:00
 done: null
 cleared: false
+tags: ["reading"]
 source:
   app: Safari
   bundle: com.apple.Safari
@@ -180,7 +200,7 @@ source:
 Read the section on keyboard navigation again
 ```
 
-`done` holds the time you marked the thought done. `cleared` turns true when "Clear done" in the ⋯ menu hides it from the panel. A screenshot thought adds `image:` with the PNG's file name, and its note is the body.
+`done` holds the time you marked the thought done. `cleared` turns true when "Clear done" in the ⋯ menu hides it from the panel. `tags` lists its labels, and a thought with no labels has no `tags`. A label you type into `tags` in another editor joins the strip. A screenshot thought adds `image:` with the PNG's file name, and its note is the body.
 
 You can edit the files in any editor, and the panel picks up the change. Thoughts keeps any front matter keys it doesn't know. The search index in `~/Library/Application Support/Thoughts` is a cache that Thoughts rebuilds from the files.
 
@@ -205,7 +225,7 @@ The `thoughts` tool reads and writes the same folder as the app.
 
 Except for `delete`, an ID can be the first 4 or more characters of one. `list` and `search` take `--limit`, `--since` and `--before`. Add `--json` to `list`, `add`, `show`, `edit`, `done` or `search` for JSON output. Set `THOUGHTS_DIR` to use another folder.
 
-`thoughts mcp` gives an MCP client nine tools: `list_thoughts`, `add_thought`, `show_thought`, `thought_path`, `edit_thought`, `mark_done`, `clear_done`, `delete_thought` and `search_thoughts`. An agent sees screenshots as images with their text. A deleted thought goes to the Trash. Open thoughts are also MCP resources, and a client can hear when they change. Thoughts added through MCP record the client's name as their source. To add it to an MCP client that reads an `mcpServers` config:
+`thoughts mcp` gives an MCP client nine tools: `list_thoughts`, `add_thought`, `show_thought`, `thought_path`, `edit_thought`, `mark_done`, `clear_done`, `delete_thought` and `search_thoughts`. An agent sees screenshots as images with their text. `add_thought` and `list_thoughts` take a list of labels, and each thought comes back with its labels. A deleted thought goes to the Trash. Open thoughts are also MCP resources, and a client can hear when they change. Thoughts added through MCP record the client's name as their source. To add it to an MCP client that reads an `mcpServers` config:
 
 ```json
 {
