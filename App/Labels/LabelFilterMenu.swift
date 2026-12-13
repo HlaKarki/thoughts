@@ -9,6 +9,7 @@ struct LabelFilterMenu: View {
 
   var body: some View {
     let items = menu.items
+    let highlight = menu.highlight
     VStack(spacing: 0) {
       LineField(
         text: $menu.query, placeholder: String(localized: "Find a label"),
@@ -26,9 +27,9 @@ struct LabelFilterMenu: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: PopupMetrics.rowHeight, alignment: .leading)
         } else {
-          PopupRows(rowCount: items.count, highlight: menu.highlight) {
+          PopupRows(rowCount: items.count, highlight: highlight) {
             ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
-              row(item, highlighted: offset == menu.highlight, offset: offset)
+              row(item, highlighted: offset == highlight, offset: offset)
                 .id(offset)
             }
           }
@@ -39,6 +40,15 @@ struct LabelFilterMenu: View {
     .popupCard()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Label filter")
+    .onAppear {
+      LabelAnnouncement.post(LabelAnnouncement.opened(count: items.count))
+    }
+    .onChange(of: highlight) { _, next in
+      if items.indices.contains(next) {
+        LabelAnnouncement.post(
+          LabelAnnouncement.highlighted(name: items[next].name, count: items[next].count))
+      }
+    }
   }
 
   private func row(_ item: LabelMenuItem, highlighted: Bool, offset: Int) -> some View {
@@ -75,7 +85,15 @@ struct LabelFilterMenu: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Text(verbatim: item.name))
-    .accessibilityValue(Text(verbatim: LabelAnnouncement.count(item.count)))
-    .accessibilityAddTraits(item.isSelected ? .isSelected : [])
+    .accessibilityValue(Text(verbatim: spoken(item)))
+    .accessibilityAddTraits(highlighted ? .isSelected : [])
+    .accessibilityAction(named: String(localized: "Add to filter")) {
+      list.pickLabel(item.name, additive: true)
+    }
+  }
+
+  private func spoken(_ item: LabelMenuItem) -> String {
+    let count = LabelAnnouncement.count(item.count)
+    return item.isSelected ? "\(String(localized: "Checked")), \(count)" : count
   }
 }

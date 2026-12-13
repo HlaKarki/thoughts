@@ -10,6 +10,7 @@ struct LabelPicker: View {
 
   var body: some View {
     let items = picker.items
+    let highlight = picker.highlight
     VStack(spacing: 0) {
       LineField(
         text: $picker.query, placeholder: String(localized: "Find or make a label"),
@@ -29,9 +30,9 @@ struct LabelPicker: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: PopupMetrics.rowHeight, alignment: .leading)
         } else {
-          PopupRows(rowCount: items.count, highlight: picker.highlight) {
+          PopupRows(rowCount: items.count, highlight: highlight) {
             ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
-              row(item, highlighted: offset == picker.highlight, offset: offset)
+              row(item, highlighted: offset == highlight, offset: offset)
                 .id(offset)
             }
           }

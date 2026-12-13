@@ -11,7 +11,6 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ### Changed
 
-- The bottom bar shows Label ⌘L while you type or attach an image, and the label buttons show it on hover.
 - After this update, search reads the text in your screenshots again once, so screenshot text may take a moment to show up in results.
 
 ## 1.3.0 (2026-12-07)

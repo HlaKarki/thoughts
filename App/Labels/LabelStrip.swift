@@ -88,13 +88,15 @@ struct LabelStrip: View {
       .background { StripWheel() }
       .overlay(alignment: .trailing) {
         if scroll.overflows {
-          StripPin(count: hiddenCount, onOpen: onOpenMenu)
+          StripPin(count: hiddenCount, width: pinWidth, onOpen: onOpenMenu)
         }
       }
     }
   }
 
-  private var reserve: CGFloat { scroll.overflows ? StripPin.width : 0 }
+  private var pinWidth: CGFloat { StripPin.width(forHiddenUpTo: strip.shownNames.count) }
+
+  private var reserve: CGFloat { scroll.overflows ? pinWidth : 0 }
 
   private var hiddenCount: Int {
     StripOverflow.hiddenCount(
@@ -113,7 +115,9 @@ struct LabelStrip: View {
       .onEnded { value in
         defer { dragging = nil }
         guard strip.hashPrefix == nil,
-          let target = StripReorder.index(at: value.location.x, frames: frames, names: strip.names)
+          let target = StripReorder.index(
+            at: value.location.x, frames: frames, names: strip.names,
+            visibleEdge: scroll.offset + scroll.viewportWidth - reserve)
         else { return }
         strip.move(name, to: target)
       }
@@ -158,15 +162,21 @@ enum StripOverflow {
 
 struct StripPin: View {
   let count: Int
+  let width: CGFloat
   let onOpen: () -> Void
 
-  static let width: CGFloat = 56
+  static func width(forHiddenUpTo count: Int) -> CGFloat {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+    let text = ceil(("+\(count)" as NSString).size(withAttributes: [.font: font]).width)
+    return text + 4 + 8 + 8 + 12
+  }
 
   var body: some View {
     Button(action: onOpen) {
       HStack(spacing: 4) {
         Text(verbatim: "+\(count)")
-          .font(.system(size: 12))
+          .font(.system(size: 12).monospacedDigit())
+          .fixedSize()
         StripChevron()
           .stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
           .frame(width: 8, height: 5)
@@ -174,7 +184,7 @@ struct StripPin: View {
       .foregroundStyle(StripTab.restingColor)
       .padding(.leading, 8)
       .padding(.trailing, 12)
-      .frame(width: Self.width, height: LabelStrip.height, alignment: .trailing)
+      .frame(width: width, height: LabelStrip.height, alignment: .trailing)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -239,7 +249,10 @@ struct StripTab: View {
 }
 
 enum StripReorder {
-  static func index(at x: CGFloat, frames: [String: CGRect], names: [String]) -> Int? {
+  static func index(
+    at x: CGFloat, frames: [String: CGRect], names: [String], visibleEdge: CGFloat = .infinity
+  ) -> Int? {
+    guard x < visibleEdge else { return nil }
     if let hit = names.firstIndex(where: { frames[$0].map { $0.minX <= x && x < $0.maxX } == true })
     {
       return hit

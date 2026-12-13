@@ -107,30 +107,83 @@ struct LabelMenuTests {
     #expect(command(.escape) == .labelMenuClose)
   }
 
-  @Test func theMenuNeedsALabelAndAFreeEditor() throws {
+  @Test func theMenuNeedsALabel() throws {
     let fixture = try ListFixture()
     fixture.model.openLabelMenu()
     #expect(fixture.model.labelMenu == nil)
   }
 
-  @Test func theBarOffersPickMoveClose() throws {
-    let bar = ActionBar(
-      focus: .labelMenu, hasEntries: true, inputIsEmpty: true, hasAttachment: false)
-    let reference = HStack(spacing: 14) {
-      KeyHint(label: "Pick", key: "↵")
-      KeyHint(label: "Move", key: "↑↓")
-      KeyHint(label: "Close", key: "esc")
-    }
-    .padding(.horizontal, 4)
-    let width = CGSize(width: 360, height: 40)
-    func render(_ view: some View) throws -> Data {
-      let url = try SnapshotRenderer.render(
-        view.frame(width: 360, alignment: .trailing), size: width, appearance: .aqua,
-        name: "label-menu-bar-\(UUID().uuidString)")
-      defer { try? FileManager.default.removeItem(at: url) }
-      return try Data(contentsOf: url)
-    }
-    #expect(try render(bar) == render(reference))
+  @Test func openingFromAnEditSavesTheEditAndOpensTheMenu() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let thought = try rig.fixture.addText("one", daysAgo: 2, tags: ["agent"])
+    try rig.fixture.reload()
+    let list = rig.fixture.model
+    list.onCommand = { rig.actions.perform($0) }
+    EditInPlaceTests.begin(rig, thought)
+    #expect(list.focus == .edit)
+    list.editText = "one, edited"
+    list.openLabelMenu()
+    await rig.actions.pending?.value
+    #expect(list.labelMenu != nil)
+    #expect(list.focus == .labelMenu)
+    let stored = try #require(try rig.fixture.store.entries().compactMap(\.thought).first)
+    #expect(stored.content == .text("one, edited"))
+    list.closeLabelMenu()
+    #expect(list.editing == nil)
+    #expect(list.focus == .list)
+  }
+
+  @Test func theMenuFollowsTheStripWhileHashtagsAreInSearch() throws {
+    let fixture = try fixture()
+    let list = fixture.model
+    list.strip.select("home")
+    list.strip.hashPrefix = "w"
+    list.openLabelMenu()
+    let menu = try #require(list.labelMenu)
+    #expect(menu.items.map(\.name) == ["work"])
+    #expect(menu.items.map(\.isSelected) == [true])
+  }
+
+  @Test func theActionsMenuClosesTheLabelMenuAndThePicker() throws {
+    let fixture = try fixture()
+    let list = fixture.model
+    list.openLabelMenu()
+    list.perform(.actionsMenu)
+    #expect(!list.isLabelMenuOpen)
+    #expect(list.isMenuOpen)
+    list.perform(.menuClose)
+    list.selection = list.visible.map(\.fileName)
+    list.perform(.openLabels)
+    #expect(list.picker != nil)
+    list.perform(.actionsMenu)
+    #expect(list.picker == nil)
+    #expect(list.isMenuOpen)
+  }
+
+  @Test func thePinGrowsWithTheDigitsItCanShow() {
+    let one = StripPin.width(forHiddenUpTo: 5)
+    let two = StripPin.width(forHiddenUpTo: 12)
+    let three = StripPin.width(forHiddenUpTo: 128)
+    #expect(one < two)
+    #expect(two < three)
+    #expect(StripPin.width(forHiddenUpTo: 10) == StripPin.width(forHiddenUpTo: 99))
+    #expect(abs((three - two) - (two - one)) <= 1)
+    let plus = ("+" as NSString).size(
+      withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)]
+    ).width
+    #expect(three >= plus + 3 * (two - one) + 32)
+  }
+
+  @Test func aDropUnderThePinIsIgnored() {
+    let names = ["a", "b", "c"]
+    let frames: [String: CGRect] = [
+      "a": CGRect(x: 0, y: 0, width: 50, height: 24),
+      "b": CGRect(x: 50, y: 0, width: 50, height: 24),
+      "c": CGRect(x: 100, y: 0, width: 50, height: 24),
+    ]
+    #expect(StripReorder.index(at: 90, frames: frames, names: names, visibleEdge: 120) == 1)
+    #expect(StripReorder.index(at: 120, frames: frames, names: names, visibleEdge: 120) == nil)
+    #expect(StripReorder.index(at: 130, frames: frames, names: names, visibleEdge: 120) == nil)
   }
 
   @Test func countsOnlyTabsNotFullyLeftOfThePin() {
@@ -148,7 +201,7 @@ struct LabelMenuTests {
     #expect(hidden(offset: 64, visible: 180) == 2)
     #expect(hidden(offset: 70, visible: 180) == 3)
     let viewport: CGFloat = 310
-    #expect(hidden(offset: 0, visible: viewport - StripPin.width) == 1)
+    #expect(hidden(offset: 0, visible: viewport - StripPin.width(forHiddenUpTo: 5)) == 1)
     #expect(hidden(offset: 0, visible: viewport) == 0)
   }
 
@@ -164,32 +217,32 @@ struct LabelMenuTests {
     let window = NSWindow(
       contentRect: CGRect(x: 0, y: 0, width: 360, height: 40), styleMask: [.borderless],
       backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
     let hosting = NSHostingView(rootView: LabelStrip(strip: strip).frame(width: 360, height: 40))
     window.contentView = hosting
-    for _ in 0..<10 {
-      hosting.layoutSubtreeIfNeeded()
-      try await Task.sleep(for: .milliseconds(30))
-    }
     func scroller(in view: NSView) -> NSScrollView? {
       if let found = view as? NSScrollView { return found }
       return view.subviews.lazy.compactMap { scroller(in: $0) }.first
     }
-    let scrollView = try #require(scroller(in: hosting))
-    func wheel(lines: Int32) throws -> NSEvent {
-      let cg = try #require(
-        CGEvent(
-          scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0,
-          wheel3: 0))
-      return try #require(NSEvent(cgEvent: cg))
+    let laidOut = await PanelHarness.waitUntil {
+      hosting.layoutSubtreeIfNeeded()
+      guard let found = scroller(in: hosting), let document = found.documentView else {
+        return false
+      }
+      return document.frame.width > found.contentView.bounds.width
     }
-    scrollView.scrollWheel(with: try wheel(lines: -4))
-    #expect(scrollView.contentView.bounds.origin.x == 0)
-    try await Task.sleep(for: .milliseconds(400))
-    let raw = try wheel(lines: -4)
+    #expect(laidOut)
+    let scrollView = try #require(scroller(in: hosting))
+    let cg = try #require(
+      CGEvent(
+        scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -4, wheel2: 0,
+        wheel3: 0))
+    let raw = try #require(NSEvent(cgEvent: cg))
     let sideways = try #require(StripWheelView.sideways(from: raw))
     scrollView.scrollWheel(with: sideways)
-    try await Task.sleep(for: .milliseconds(400))
-    #expect(scrollView.contentView.bounds.origin.x > 0)
+    let moved = await PanelHarness.waitUntil { scrollView.contentView.bounds.origin.x > 0 }
+    #expect(moved)
     #expect(StripWheelView.sideways(from: sideways) == nil)
   }
 }

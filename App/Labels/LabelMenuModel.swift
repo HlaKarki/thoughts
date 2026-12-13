@@ -29,8 +29,8 @@ final class LabelMenuModel {
   }
 
   var items: [LabelMenuItem] {
-    LabelRules.ranked(strip.names, matching: query, includingSubstrings: true).map {
-      LabelMenuItem(name: $0, count: count($0), isSelected: strip.selected.contains($0))
+    LabelRules.ranked(strip.shownNames, matching: query, includingSubstrings: true).map {
+      LabelMenuItem(name: $0, count: count($0), isSelected: strip.activeNames.contains($0))
     }
   }
 

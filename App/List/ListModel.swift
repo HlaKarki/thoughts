@@ -870,21 +870,21 @@ final class ListModel {
   }
 
   func openLabelMenu() {
-    guard labelMenu == nil, picker == nil, nameField == nil, !isMenuOpen, strip.isShown,
-      focus != .edit
+    guard labelMenu == nil, picker == nil, nameField == nil, !isMenuOpen, strip.isShown
     else { return }
     isPreviewing = false
     labelMenuReturn = focus
     labelMenu = LabelMenuModel(
       strip: strip, count: { [weak self] in self?.thoughtCount(carrying: $0) ?? 0 })
     focus = .labelMenu
+    if focus != .labelMenu { labelMenu = nil }
   }
 
   func closeLabelMenu() {
     guard labelMenu != nil else { return }
     labelMenu = nil
     keepsFeedback = true
-    focus = labelMenuReturn
+    focus = labelMenuReturn == .edit && editing == nil ? .list : labelMenuReturn
     keepsFeedback = false
   }
 
@@ -924,6 +924,8 @@ final class ListModel {
       tell(String(localized: "Select a thought first"))
       return
     }
+    closeLabelMenu()
+    closePicker()
     menuQuery = ""
     menuHighlight = 0
     isMenuOpen = true
