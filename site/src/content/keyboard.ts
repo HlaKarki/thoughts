@@ -35,7 +35,9 @@ export const keyboard: Keyboard = {
       { action: 'Add what you typed as a thought', keys: ['Return'] },
       { action: 'Select the newest thought', keys: ['↑'] },
       { action: 'Search your thoughts', keys: ['⌘F'] },
-      { action: 'Hide the panel', keys: ['Esc'] },
+      { action: 'Pick labels for a new thought', keys: ['⌘L'] },
+      { action: 'Show the next or previous label', keys: ['⌃⇥', '⌃⇧⇥'] },
+      { action: 'Go back a step, or hide the panel', keys: ['Esc'] },
     ],
   },
   selected: {
@@ -44,6 +46,7 @@ export const keyboard: Keyboard = {
       { action: 'Move the selection', keys: ['↑', '↓'] },
       { action: 'Edit the text', keys: ['Return'] },
       { action: 'Mark it done or not done', keys: ['⌘Return'] },
+      { action: 'Add or remove labels', keys: ['⌘L'] },
       { action: 'Preview the thought', keys: ['Space'] },
       { action: 'Copy the thought', keys: ['⌘C'] },
       { action: 'Copy the file path', keys: ['⇧⌘C'] },
