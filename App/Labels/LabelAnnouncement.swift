@@ -11,6 +11,11 @@ enum LabelAnnouncement {
       ? String(localized: "\(name), 1 thought") : String(localized: "\(name), \(count) thoughts")
   }
 
+  static func highlighted(name: String, count: Int, isChecked: Bool) -> String {
+    guard isChecked else { return highlighted(name: name, count: count) }
+    return "\(name), \(String(localized: "Checked")), \(Self.count(count))"
+  }
+
   static func count(_ count: Int) -> String {
     count == 1 ? String(localized: "1 thought") : String(localized: "\(count) thoughts")
   }

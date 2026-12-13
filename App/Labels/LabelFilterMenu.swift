@@ -46,7 +46,8 @@ struct LabelFilterMenu: View {
     .onChange(of: highlight) { _, next in
       if items.indices.contains(next) {
         LabelAnnouncement.post(
-          LabelAnnouncement.highlighted(name: items[next].name, count: items[next].count))
+          LabelAnnouncement.highlighted(
+            name: items[next].name, count: items[next].count, isChecked: items[next].isSelected))
       }
     }
   }

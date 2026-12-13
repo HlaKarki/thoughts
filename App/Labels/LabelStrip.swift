@@ -117,7 +117,8 @@ struct LabelStrip: View {
         guard strip.hashPrefix == nil,
           let target = StripReorder.index(
             at: value.location.x, frames: frames, names: strip.names,
-            visibleEdge: scroll.offset + scroll.viewportWidth - reserve)
+            visibleEdge: scroll.overflows
+              ? scroll.offset + scroll.viewportWidth - reserve : .infinity)
         else { return }
         strip.move(name, to: target)
       }

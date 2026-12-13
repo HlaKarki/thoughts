@@ -698,6 +698,7 @@ final class ListModel {
       editing?.version = fresh.version
       rebaseEditTags(onto: fresh.tags)
       queuedSelect = nil
+      closeLabelMenu()
       focus = .edit
       tell(String(localized: "Changed on disk. Press Enter again to save your text."))
     case .deleted:
@@ -707,6 +708,7 @@ final class ListModel {
     case .failed(let message):
       if current {
         queuedSelect = nil
+        closeLabelMenu()
         focus = .edit
       }
       tell(message)
@@ -926,6 +928,7 @@ final class ListModel {
     }
     closeLabelMenu()
     closePicker()
+    closeNameField()
     menuQuery = ""
     menuHighlight = 0
     isMenuOpen = true

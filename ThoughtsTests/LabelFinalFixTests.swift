@@ -134,6 +134,12 @@ struct LabelFinalFixTests {
     #expect(LabelAnnouncement.opened(count: 1) == "1 label matches")
     #expect(LabelAnnouncement.highlighted(name: "agent", count: 2) == "agent, 2 thoughts")
     #expect(LabelAnnouncement.highlighted(name: "agent", count: 1) == "agent, 1 thought")
+    #expect(
+      LabelAnnouncement.highlighted(name: "agent", count: 2, isChecked: true)
+        == "agent, Checked, 2 thoughts")
+    #expect(
+      LabelAnnouncement.highlighted(name: "agent", count: 1, isChecked: false)
+        == "agent, 1 thought")
     #expect(LabelAnnouncement.makeRow(name: "ideas") == "Make label \u{201C}ideas\u{201D}")
   }
 
