@@ -152,6 +152,57 @@ struct LabelStripTests {
     #expect(fixture.model.visible.count == 1)
   }
 
+  private func hashSearchFixture() throws -> ListFixture {
+    let fixture = try ListFixture()
+    try fixture.addText("launch plan", daysAgo: 2, tags: ["project"])
+    try fixture.addText("launch party", daysAgo: 1, tags: ["personal"])
+    try fixture.reload()
+    fixture.model.focus = .search
+    fixture.model.query = "#p launch"
+    return fixture
+  }
+
+  @Test func clickingATabDuringHashSearchSelectsItAndKeepsTheRestOfTheQuery() throws {
+    let model = try hashSearchFixture().model
+    model.pick("project", .click)
+    #expect(model.strip.selected == ["project"])
+    #expect(model.query == "launch")
+    #expect(model.strip.hashPrefix == nil)
+  }
+
+  @Test func clickingTheOnlySelectedTabDuringHashSearchKeepsItSelected() throws {
+    let model = try hashSearchFixture().model
+    model.strip.select("project")
+    model.pick("project", .click)
+    #expect(model.strip.selected == ["project"])
+    #expect(model.query == "launch")
+  }
+
+  @Test func commandClickingDuringHashSearchAddsTheLabelAndDropsTheToken() throws {
+    let model = try hashSearchFixture().model
+    model.strip.select("project")
+    model.pick("personal", .command)
+    #expect(model.strip.selected == ["project", "personal"])
+    #expect(model.query == "launch")
+  }
+
+  @Test func clickingAllDuringHashSearchClearsTheSelectionAndDropsTheToken() throws {
+    let model = try hashSearchFixture().model
+    model.strip.select("project")
+    model.pick(nil, .click)
+    #expect(model.strip.selected.isEmpty)
+    #expect(model.query == "launch")
+  }
+
+  @Test func clickingTheOnlySelectedTabWithoutHashSearchClearsTheFilter() throws {
+    let model = try hashSearchFixture().model
+    model.query = "launch"
+    model.strip.select("project")
+    model.pick("project", .click)
+    #expect(model.strip.selected.isEmpty)
+    #expect(model.query == "launch")
+  }
+
   @Test func clearHashtagKeepsTheRestOfTheQuery() throws {
     let fixture = try ListFixture()
     try fixture.addText("fix", daysAgo: 1, tags: ["agent"])

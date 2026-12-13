@@ -44,13 +44,4 @@ final class LabelMenuModel {
     guard last >= 0 else { return }
     highlight = min(max(highlight + delta, 0), last)
   }
-
-  func pick(_ name: String, additive: Bool) -> Bool {
-    if additive {
-      strip.toggle(name)
-      return false
-    }
-    strip.select(name)
-    return true
-  }
 }

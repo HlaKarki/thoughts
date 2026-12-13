@@ -157,7 +157,8 @@ struct PanelRootView: View {
       }
       .padding(.horizontal, 12)
       LabelStrip(
-        strip: list.strip, onRename: { list.perform(.renameLabel($0)) },
+        strip: list.strip, onPick: { list.pick($0, $1) },
+        onRename: { list.perform(.renameLabel($0)) },
         onDelete: { list.perform(.deleteLabel($0)) }, onOpenMenu: { list.openLabelMenu() }
       )
       .onGeometryChange(for: CGFloat.self) {

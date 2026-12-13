@@ -2,8 +2,15 @@ import AppKit
 import SwiftUI
 import ThoughtsCore
 
+enum LabelPick {
+  case click
+  case command
+  case add
+}
+
 struct LabelStrip: View {
   let strip: LabelStripModel
+  var onPick: (String?, LabelPick) -> Void = { _, _ in }
   var onRename: (String) -> Void = { _ in }
   var onDelete: (String) -> Void = { _ in }
   var onOpenMenu: () -> Void = {}
@@ -22,19 +29,17 @@ struct LabelStrip: View {
           HStack(spacing: 0) {
             StripTab(
               text: String(localized: "All"), isSelected: strip.activeNames.isEmpty,
-              onClick: { _ in strip.select(nil) }
+              onClick: { _ in onPick(nil, .click) }
             )
             .id(Self.allID)
             ForEach(strip.shownNames, id: \.self) { name in
               StripTab(
                 text: name, matched: strip.hashPrefix,
                 isSelected: strip.activeNames.contains(name),
-                onClick: { additive in
-                  if additive { strip.toggle(name) } else { strip.select(name) }
-                }
+                onClick: { additive in onPick(name, additive ? .command : .click) }
               )
               .accessibilityAction(named: String(localized: "Add to filter")) {
-                strip.addToFilter(name)
+                onPick(name, .add)
               }
               .accessibilityAction(named: String(localized: "Move left")) {
                 strip.nudge(name, by: -1)

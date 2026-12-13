@@ -525,8 +525,7 @@ final class ListModel {
       if let token = HashtagToken.searchPrefix(in: query, names: strip.names),
         let first = HashtagToken.ranked(token.prefix, in: strip.names).first
       {
-        strip.choose(first)
-        query = token.rest
+        pick(first, .click)
       }
       return
     case .backToInput:
@@ -891,8 +890,24 @@ final class ListModel {
   }
 
   func pickLabel(_ name: String, additive: Bool) {
-    guard let labelMenu else { return }
-    if labelMenu.pick(name, additive: additive) { closeLabelMenu() }
+    guard labelMenu != nil else { return }
+    pick(name, additive ? .command : .click)
+    if !additive { closeLabelMenu() }
+  }
+
+  func pick(_ name: String?, _ kind: LabelPick) {
+    let token = HashtagToken.searchPrefix(in: query, names: strip.names)
+    switch (name, kind) {
+    case (nil, _):
+      strip.select(nil)
+    case (let name?, .click):
+      if token == nil { strip.select(name) } else { strip.choose(name) }
+    case (let name?, .command):
+      if token == nil { strip.toggle(name) } else { strip.addToFilter(name) }
+    case (let name?, .add):
+      strip.addToFilter(name)
+    }
+    if let token { query = token.rest }
   }
 
   func openNameField(_ mode: LabelNameMode) {

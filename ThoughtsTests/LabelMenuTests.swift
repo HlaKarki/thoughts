@@ -39,6 +39,18 @@ struct LabelMenuTests {
     #expect(list.labelMenu == nil)
   }
 
+  @Test func aMenuPickDuringHashSearchSelectsTheLabelDropsTheTokenAndCloses() throws {
+    let fixture = try fixture()
+    let list = fixture.model
+    list.strip.select("work")
+    list.openLabelMenu()
+    list.query = "#a one"
+    list.pickLabel("agent", additive: false)
+    #expect(list.strip.selected == ["agent"])
+    #expect(list.query == "one")
+    #expect(list.labelMenu == nil)
+  }
+
   @Test func aCommandPickAddsAndKeepsTheMenuOpen() throws {
     let fixture = try fixture()
     let list = fixture.model
