@@ -16,6 +16,7 @@ struct ActionBarLayoutTests {
     var suggestion = false
     var hasAttachment = false
     var hashtagInSearch = false
+    var labelSelected = false
     var testDescription: String { name }
   }
 
@@ -73,6 +74,21 @@ struct ActionBarLayoutTests {
       inputIsEmpty: true, width: 360,
       hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Clear", "esc"]],
       hashtagInSearch: true),
+    Case(
+      name: "a label selected with the input focused", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["All", "esc"]],
+      labelSelected: true),
+    Case(
+      name: "hashtag in search over a selected label", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Clear", "esc"]],
+      hashtagInSearch: true, labelSelected: true),
+    Case(
+      name: "image attached over a selected label", focus: .input, hasEntries: true,
+      inputIsEmpty: false, width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Remove image", "esc"]], hasAttachment: true,
+      labelSelected: true),
   ]
 
   static let hintSpacing = 14
@@ -82,7 +98,7 @@ struct ActionBarLayoutTests {
     let bar = ActionBar(
       focus: item.focus, hasEntries: item.hasEntries, inputIsEmpty: item.inputIsEmpty,
       hasAttachment: item.hasAttachment, suggestion: item.suggestion,
-      hashtagInSearch: item.hashtagInSearch)
+      hashtagInSearch: item.hashtagInSearch, labelSelected: item.labelSelected)
     let actual = try Self.inkWidth(of: bar, width: item.width)
     let reference = HStack(spacing: CGFloat(Self.hintSpacing)) {
       ForEach(item.hints, id: \.self) { hint in

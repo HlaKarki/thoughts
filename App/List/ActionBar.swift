@@ -10,6 +10,7 @@ struct ActionBar: View {
   var feedback: Feedback?
   var suggestion = false
   var hashtagInSearch = false
+  var labelSelected = false
 
   var body: some View {
     ZStack(alignment: .trailing) {
@@ -114,9 +115,14 @@ struct ActionBar: View {
       }
       hints.append(Hint(label: "Label", key: "⌘L"))
       if hasEntries { hints.append(Hint(label: "Search", key: "⌘F")) }
-      hints.append(Hint(label: hashtagInSearch ? "Clear" : "Hide", key: "esc"))
+      hints.append(Hint(label: escapeLabel, key: "esc"))
       return hints
     }
+  }
+
+  private var escapeLabel: LocalizedStringKey {
+    if hashtagInSearch { return "Clear" }
+    return labelSelected ? "All" : "Hide"
   }
 
   private struct Hint {

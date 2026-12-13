@@ -44,7 +44,8 @@ struct InputView: View {
         hasAttachment: input.attachment != nil,
         isPreviewing: list.isPreviewing, feedback: list.shownFeedback,
         suggestion: input.suggestion != nil && list.focus == .input,
-        hashtagInSearch: list.strip.hashPrefix != nil
+        hashtagInSearch: list.strip.hashPrefix != nil,
+        labelSelected: !list.strip.selected.isEmpty
       )
       .allowsHitTesting(false)
     }
