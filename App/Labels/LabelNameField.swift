@@ -13,6 +13,7 @@ enum LabelNameResult: Equatable {
   case stay
   case done
   case edit(LabelEdit)
+  case show(String)
 }
 
 @MainActor
@@ -56,11 +57,8 @@ final class LabelNameModel {
     guard !text.isEmpty, problem == nil else { return .stay }
     switch mode {
     case .new:
-      if let clash {
-        strip.choose(clash)
-      } else {
-        strip.add(text)
-      }
+      if let clash { return .show(clash) }
+      strip.add(text)
       return .done
     case .rename(let from):
       if text == from { return .done }

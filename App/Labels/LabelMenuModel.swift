@@ -39,6 +39,11 @@ final class LabelMenuModel {
     return shown.indices.contains(highlight) ? shown[highlight].name : nil
   }
 
+  func keepHighlight(on name: String) {
+    guard let index = items.firstIndex(where: { $0.name == name }) else { return }
+    storedHighlight = index
+  }
+
   func moveHighlight(_ delta: Int) {
     let last = items.count - 1
     guard last >= 0 else { return }

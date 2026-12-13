@@ -186,6 +186,39 @@ struct LabelStripTests {
     #expect(model.query == "launch")
   }
 
+  @Test func commandClickingTheSelectedLabelDuringHashSearchKeepsItAndDropsTheToken() throws {
+    let model = try hashSearchFixture().model
+    model.strip.select("project")
+    model.pick("project", .command)
+    #expect(model.strip.selected == ["project"])
+    #expect(model.query == "launch")
+  }
+
+  @Test func backToAllDuringHashSearchClearsTheSelectionAndDropsTheToken() throws {
+    let model = try hashSearchFixture().model
+    model.strip.select("project")
+    model.perform(.backToAll)
+    #expect(model.strip.selected.isEmpty)
+    #expect(model.query == "launch")
+  }
+
+  @Test func submittingAnExistingNewLabelNameAsksToShowItWithoutTouchingTheStrip() throws {
+    let model = try hashSearchFixture().model
+    let field = LabelNameModel(mode: .new, strip: model.strip)
+    field.text = "personal"
+    #expect(field.submit() == .show("personal"))
+    #expect(model.strip.selected.isEmpty)
+    #expect(model.query == "#p launch")
+  }
+
+  @Test func showingALabelDuringHashSearchSelectsOnlyItAndDropsTheToken() throws {
+    let model = try hashSearchFixture().model
+    model.strip.select("project")
+    model.showLabel("personal")
+    #expect(model.strip.selected == ["personal"])
+    #expect(model.query == "launch")
+  }
+
   @Test func clickingAllDuringHashSearchClearsTheSelectionAndDropsTheToken() throws {
     let model = try hashSearchFixture().model
     model.strip.select("project")
@@ -441,7 +474,7 @@ struct LabelStripTests {
     try await Task.sleep(for: .milliseconds(400))
     list.openLabelMenu()
     try await Task.sleep(for: .milliseconds(400))
-    list.pickLabel(last, additive: false)
+    list.pickLabel(last, .click)
     try await Task.sleep(for: .milliseconds(600))
     hosting.layoutSubtreeIfNeeded()
 

@@ -514,12 +514,10 @@ final class ListModel {
       strip.step(delta)
       return
     case .backToAll:
-      strip.select(nil)
+      pick(nil, .click)
       return
     case .clearHashtag:
-      if let token = HashtagToken.searchPrefix(in: query, names: strip.names) {
-        query = token.rest
-      }
+      dropHashtagToken()
       return
     case .pickHashtag:
       if let token = HashtagToken.searchPrefix(in: query, names: strip.names),
@@ -572,7 +570,7 @@ final class ListModel {
       labelMenu?.moveHighlight(delta)
       return
     case .labelMenuPick:
-      if let name = labelMenu?.highlightedName { pickLabel(name, additive: false) }
+      if let name = labelMenu?.highlightedName { pickLabel(name, .click) }
       return
     case .labelMenuClose:
       closeLabelMenu()
@@ -889,10 +887,25 @@ final class ListModel {
     keepsFeedback = false
   }
 
-  func pickLabel(_ name: String, additive: Bool) {
+  func pickLabel(_ name: String, _ kind: LabelPick) {
     guard labelMenu != nil else { return }
-    pick(name, additive ? .command : .click)
-    if !additive { closeLabelMenu() }
+    pick(name, kind)
+    if kind == .click {
+      closeLabelMenu()
+    } else {
+      labelMenu?.keepHighlight(on: name)
+    }
+  }
+
+  func showLabel(_ name: String) {
+    strip.choose(name)
+    dropHashtagToken()
+  }
+
+  private func dropHashtagToken() {
+    if let token = HashtagToken.searchPrefix(in: query, names: strip.names) {
+      query = token.rest
+    }
   }
 
   func pick(_ name: String?, _ kind: LabelPick) {
@@ -907,7 +920,7 @@ final class ListModel {
     case (let name?, .add):
       strip.addToFilter(name)
     }
-    if let token { query = token.rest }
+    if token != nil { dropHashtagToken() }
   }
 
   func openNameField(_ mode: LabelNameMode) {

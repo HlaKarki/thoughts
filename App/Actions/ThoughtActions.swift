@@ -243,6 +243,9 @@ final class ThoughtActions {
     case .edit(let edit):
       list.closeNameField()
       relabel(edit)
+    case .show(let name):
+      list.closeNameField()
+      list.showLabel(name)
     }
   }
 

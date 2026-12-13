@@ -23,7 +23,7 @@ struct LabelMenuTests {
     list.strip.toggle("home")
     list.openLabelMenu()
     #expect(list.focus == .labelMenu)
-    list.pickLabel("agent", additive: false)
+    list.pickLabel("agent", .click)
     #expect(list.strip.selected == ["agent"])
     #expect(list.labelMenu == nil)
     #expect(list.focus == .input)
@@ -34,7 +34,7 @@ struct LabelMenuTests {
     let list = fixture.model
     list.strip.select("work")
     list.openLabelMenu()
-    list.pickLabel("work", additive: false)
+    list.pickLabel("work", .click)
     #expect(list.strip.selected.isEmpty)
     #expect(list.labelMenu == nil)
   }
@@ -45,7 +45,7 @@ struct LabelMenuTests {
     list.strip.select("work")
     list.openLabelMenu()
     list.query = "#a one"
-    list.pickLabel("agent", additive: false)
+    list.pickLabel("agent", .click)
     #expect(list.strip.selected == ["agent"])
     #expect(list.query == "one")
     #expect(list.labelMenu == nil)
@@ -56,12 +56,33 @@ struct LabelMenuTests {
     let list = fixture.model
     list.strip.select("agent")
     list.openLabelMenu()
-    list.pickLabel("work", additive: true)
+    list.pickLabel("work", .command)
     #expect(list.strip.selected == ["agent", "work"])
     #expect(list.labelMenu != nil)
     #expect(list.focus == .labelMenu)
-    list.pickLabel("agent", additive: true)
+    list.pickLabel("agent", .command)
     #expect(list.strip.selected == ["work"])
+  }
+
+  @Test func aCommandPickDuringHashSearchDropsTheTokenKeepsTheMenuAndHighlightsThePick() throws {
+    let fixture = try fixture()
+    let list = fixture.model
+    list.openLabelMenu()
+    list.query = "#w one"
+    list.pickLabel("work", .command)
+    #expect(list.query == "one")
+    #expect(list.labelMenu != nil)
+    #expect(list.labelMenu?.highlightedName == "work")
+  }
+
+  @Test func anAddPickOnASelectedLabelLeavesTheSelectionUnchanged() throws {
+    let fixture = try fixture()
+    let list = fixture.model
+    list.strip.select("agent")
+    list.openLabelMenu()
+    list.pickLabel("agent", .add)
+    #expect(list.strip.selected == ["agent"])
+    #expect(list.labelMenu != nil)
   }
 
   @Test func checksAndCountsFollowTheStrip() throws {
@@ -74,7 +95,7 @@ struct LabelMenuTests {
     #expect(menu.items.map(\.name) == list.strip.names)
     #expect(menu.items.map(\.count) == list.strip.names.map { counts[$0] })
     #expect(menu.items.map(\.isSelected) == list.strip.names.map { $0 == "agent" })
-    list.pickLabel("home", additive: true)
+    list.pickLabel("home", .command)
     #expect(menu.items.map(\.isSelected) == list.strip.names.map { $0 != "work" })
   }
 

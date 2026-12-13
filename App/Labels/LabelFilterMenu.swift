@@ -53,7 +53,7 @@ struct LabelFilterMenu: View {
     Button {
       menu.highlight = offset
       list.pickLabel(
-        item.name, additive: NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+        item.name, NSApp.currentEvent?.modifierFlags.contains(.command) == true ? .command : .click)
     } label: {
       HStack(spacing: 8) {
         Image(systemName: "checkmark")
@@ -86,7 +86,7 @@ struct LabelFilterMenu: View {
     .accessibilityValue(Text(verbatim: spoken(item)))
     .accessibilityAddTraits(highlighted ? .isSelected : [])
     .accessibilityAction(named: String(localized: "Add to filter")) {
-      list.pickLabel(item.name, additive: true)
+      list.pickLabel(item.name, .add)
     }
   }
 
