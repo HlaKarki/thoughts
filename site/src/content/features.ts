@@ -1,6 +1,6 @@
 import { stamp } from '@/lib/stamp'
 import { site } from './site'
-import { sourceLine, sources, thoughts, today } from './thoughts'
+import { labelStrip, labels, sourceLine, sources, thoughts, today } from './thoughts'
 import type { Rich } from './types'
 
 type Card<Tile> = {
@@ -63,6 +63,29 @@ type Features = {
     readonly typed: string
     readonly note: string
     readonly time: string
+  }>
+  readonly label: Card<{
+    readonly label: string
+    readonly keys: readonly [string, string]
+    readonly checkKey: string
+    readonly doneKey: string
+    readonly all: string
+    readonly strip: ReadonlyArray<string>
+    readonly field: string
+    readonly picked: string
+    readonly typed: string
+    readonly time: string
+  }>
+  readonly filter: Card<{
+    readonly label: string
+    readonly all: string
+    readonly strip: ReadonlyArray<string>
+    readonly picked: string
+    readonly rows: ReadonlyArray<{
+      readonly text: string
+      readonly time: string
+      readonly label?: string
+    }>
   }>
   readonly agents: Card<{
     readonly label: string
@@ -173,6 +196,43 @@ export const features: Features = {
       typed: 'I went to the woods because I wished to live deliberately.',
       note: thoughts.walden.text,
       time: thoughts.walden.time,
+    },
+  },
+  label: {
+    heading: 'Press ⌘L to label a thought',
+    body: [
+      'Press ⌘L while you type a thought, or after you select one, then pick a label or type a new name. A thought can have more than one label.',
+    ],
+    tile: {
+      label: `⌘L opens the label menu while a new thought is typed, and ${labels.lisbon} gets a tick, so the thought saves with that label.`,
+      keys: ['⌘', 'L'],
+      checkKey: '↵',
+      doneKey: 'esc',
+      all: labels.all,
+      strip: labelStrip,
+      field: 'Find or make a label',
+      picked: labels.lisbon,
+      typed: thoughts.table.text,
+      time: thoughts.table.time,
+    },
+  },
+  filter: {
+    heading: 'Click a label to see only its thoughts',
+    body: [
+      'Your labels sit in a strip under search. Click one and the list shows only the thoughts with that label. Esc goes back to All.',
+    ],
+    tile: {
+      label: `A click on ${labels.work} in the label strip narrows the list to the three thoughts labeled ${labels.work}.`,
+      all: labels.all,
+      strip: labelStrip,
+      picked: labels.work,
+      rows: [
+        { ...thoughts.clone, time: 'Mon', label: labels.work },
+        { ...thoughts.cable, time: 'Tue' },
+        { ...thoughts.review, label: labels.work },
+        { ...thoughts.flight, label: labels.lisbon },
+        { ...thoughts.signups, label: labels.work },
+      ],
     },
   },
   agents: {

@@ -7,13 +7,15 @@ import { color, font, leading, radius, size } from '@/styles/tokens.stylex'
 
 type PanelProps = {
   readonly search?: ReactNode
+  readonly strip?: ReactNode
+  readonly composer?: ReactNode
   readonly children: ReactNode
   readonly xstyle?: stylex.StyleXStyles
   readonly listXstyle?: stylex.StyleXStyles
   readonly composerCaretXstyle?: stylex.StyleXStyles
 }
 
-export function MiniPanel({ search, children, xstyle, listXstyle, composerCaretXstyle }: PanelProps) {
+export function MiniPanel({ search, strip, composer, children, xstyle, listXstyle, composerCaretXstyle }: PanelProps) {
   return (
     <GlassPanel scale="mini" xstyle={[styles.panel, xstyle]}>
       <div {...stylex.props(styles.header)}>
@@ -25,12 +27,15 @@ export function MiniPanel({ search, children, xstyle, listXstyle, composerCaretX
           <MoreDots width={11} height={3} r={1.8} xstyle={styles.fieldIcon} />
         </span>
       </div>
+      {strip}
       <ul {...stylex.props(styles.list, listXstyle)}>{children}</ul>
       <div {...stylex.props(styles.composer)}>
-        <div {...stylex.props(styles.composerField)}>
-          <span {...stylex.props(styles.caret, composerCaretXstyle)} />
-          <span {...stylex.props(styles.bar, styles.fieldBar, styles.composerBar)} />
-        </div>
+        {composer ?? (
+          <div {...stylex.props(styles.composerField)}>
+            <span {...stylex.props(styles.caret, composerCaretXstyle)} />
+            <span {...stylex.props(styles.bar, styles.fieldBar, styles.composerBar)} />
+          </div>
+        )}
       </div>
     </GlassPanel>
   )
