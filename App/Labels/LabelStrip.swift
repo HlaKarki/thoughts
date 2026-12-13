@@ -6,6 +6,7 @@ struct LabelStrip: View {
   let strip: LabelStripModel
   var onRename: (String) -> Void = { _ in }
   var onDelete: (String) -> Void = { _ in }
+  var onOpenMenu: () -> Void = {}
   @State private var scroll = StripScroll()
   @State private var frames: [String: CGRect] = [:]
   @State private var dragging: String?
@@ -56,11 +57,13 @@ struct LabelStrip: View {
             }
           }
           .padding(.horizontal, 4)
+          .coordinateSpace(.named(Self.space))
           .onGeometryChange(for: CGFloat.self) {
             $0.size.width
           } action: {
             scroll.contentWidth = $0
           }
+          .padding(.trailing, reserve)
         }
         .onScrollGeometryChange(for: CGFloat.self) {
           $0.contentOffset.x
@@ -72,7 +75,6 @@ struct LabelStrip: View {
         } action: {
           scroll.viewportWidth = $0
         }
-        .coordinateSpace(.named(Self.space))
         .mask { fadeMask }
         .onChange(of: strip.selected) { _, selected in
           let target = selected.last ?? Self.allID
@@ -83,7 +85,21 @@ struct LabelStrip: View {
         }
       }
       .frame(height: Self.height)
+      .background { StripWheel() }
+      .overlay(alignment: .trailing) {
+        if scroll.overflows {
+          StripPin(count: hiddenCount, onOpen: onOpenMenu)
+        }
+      }
     }
+  }
+
+  private var reserve: CGFloat { scroll.overflows ? StripPin.width : 0 }
+
+  private var hiddenCount: Int {
+    StripOverflow.hiddenCount(
+      frames: frames, names: strip.shownNames, offset: scroll.offset,
+      visibleWidth: scroll.viewportWidth - reserve)
   }
 
   private static let allID = "\u{0}all"
@@ -105,7 +121,7 @@ struct LabelStrip: View {
 
   private var fadeMask: some View {
     let leading = scroll.offset > 1
-    let trailing = scroll.offset + scroll.viewportWidth < scroll.contentWidth - 1
+    let trailing = scroll.offset + scroll.viewportWidth - reserve < scroll.contentWidth - 1
     return HStack(spacing: 0) {
       LinearGradient(
         colors: [leading ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing
@@ -116,6 +132,7 @@ struct LabelStrip: View {
         colors: [.black, trailing ? .clear : .black], startPoint: .leading, endPoint: .trailing
       )
       .frame(width: Self.fade)
+      Color.clear.frame(width: reserve)
     }
   }
 }
@@ -124,6 +141,55 @@ struct StripScroll: Equatable {
   var offset: CGFloat = 0
   var contentWidth: CGFloat = 0
   var viewportWidth: CGFloat = 0
+
+  var overflows: Bool { contentWidth > viewportWidth + 1 }
+}
+
+enum StripOverflow {
+  static func hiddenCount(
+    frames: [String: CGRect], names: [String], offset: CGFloat, visibleWidth: CGFloat
+  ) -> Int {
+    names.filter { name in
+      guard let frame = frames[name] else { return false }
+      return frame.minX < offset || frame.maxX > offset + visibleWidth
+    }.count
+  }
+}
+
+struct StripPin: View {
+  let count: Int
+  let onOpen: () -> Void
+
+  static let width: CGFloat = 56
+
+  var body: some View {
+    Button(action: onOpen) {
+      HStack(spacing: 4) {
+        Text(verbatim: "+\(count)")
+          .font(.system(size: 12))
+        StripChevron()
+          .stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+          .frame(width: 8, height: 5)
+      }
+      .foregroundStyle(StripTab.restingColor)
+      .padding(.leading, 8)
+      .padding(.trailing, 12)
+      .frame(width: Self.width, height: LabelStrip.height, alignment: .trailing)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(String(localized: "More labels, \(count) hidden"))
+  }
+}
+
+struct StripChevron: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+    path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+    path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+    return path
+  }
 }
 
 struct StripTab: View {

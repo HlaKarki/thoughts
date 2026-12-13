@@ -11,6 +11,10 @@ enum LabelAnnouncement {
       ? String(localized: "\(name), 1 thought") : String(localized: "\(name), \(count) thoughts")
   }
 
+  static func count(_ count: Int) -> String {
+    count == 1 ? String(localized: "1 thought") : String(localized: "\(count) thoughts")
+  }
+
   static func makeRow(name: String) -> String {
     String(localized: "Make label \u{201C}\(name)\u{201D}")
   }

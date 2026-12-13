@@ -73,6 +73,8 @@ final class ListModel {
 
   let strip: LabelStripModel
   private(set) var picker: LabelPickerModel?
+  private(set) var labelMenu: LabelMenuModel?
+  @ObservationIgnored private var labelMenuReturn: Focus = .input
   @ObservationIgnored private var pickerReturn: Focus = .input
   private(set) var nameField: LabelNameModel?
   @ObservationIgnored private var nameReturn: Focus = .input
@@ -96,6 +98,7 @@ final class ListModel {
         isPreviewing = false
         closeMenu()
         closePicker()
+        closeLabelMenu()
         closeNameField()
         watchForStorage()
       }
@@ -130,6 +133,7 @@ final class ListModel {
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
+  var isLabelMenuOpen: Bool { labelMenu != nil }
   var isNameOpen: Bool { nameField != nil }
   private(set) var isPreviewing = false {
     didSet {
@@ -318,7 +322,9 @@ final class ListModel {
   }
 
   func reveal(_ names: [String]) {
-    guard !names.isEmpty, focus != .edit, focus != .menu, focus != .picker, focus != .name else {
+    guard !names.isEmpty, focus != .edit, focus != .menu, focus != .picker, focus != .name,
+      focus != .labelMenu
+    else {
       return
     }
     pendingReveal = names
@@ -563,6 +569,15 @@ final class ListModel {
     case .pickerClose:
       closePicker()
       return
+    case .labelMenuMove(let delta):
+      labelMenu?.moveHighlight(delta)
+      return
+    case .labelMenuPick:
+      if let name = labelMenu?.highlightedName { pickLabel(name, additive: false) }
+      return
+    case .labelMenuClose:
+      closeLabelMenu()
+      return
     case .newLabel:
       openNameField(.new)
       return
@@ -770,7 +785,7 @@ final class ListModel {
   @discardableResult
   func fieldDidTakeFocus(_ field: Focus) -> Bool {
     guard !isMenuOpen || field == .menu, !isPickerOpen || field == .picker,
-      !isNameOpen || field == .name
+      !isLabelMenuOpen || field == .labelMenu, !isNameOpen || field == .name
     else { return false }
     focus = field
     return true
@@ -812,7 +827,7 @@ final class ListModel {
   }
 
   private func openPicker(from origin: Focus) {
-    guard picker == nil, !isMenuOpen else { return }
+    guard picker == nil, labelMenu == nil, !isMenuOpen else { return }
     let target: LabelPickerModel.Target
     let current: () -> [[String]]
     var write: ([String]) -> Void = { _ in }
@@ -854,10 +869,35 @@ final class ListModel {
     dismissPicker(to: pickerReturn == .edit && editing == nil ? .list : pickerReturn)
   }
 
+  func openLabelMenu() {
+    guard labelMenu == nil, picker == nil, nameField == nil, !isMenuOpen, strip.isShown,
+      focus != .edit
+    else { return }
+    isPreviewing = false
+    labelMenuReturn = focus
+    labelMenu = LabelMenuModel(
+      strip: strip, count: { [weak self] in self?.thoughtCount(carrying: $0) ?? 0 })
+    focus = .labelMenu
+  }
+
+  func closeLabelMenu() {
+    guard labelMenu != nil else { return }
+    labelMenu = nil
+    keepsFeedback = true
+    focus = labelMenuReturn
+    keepsFeedback = false
+  }
+
+  func pickLabel(_ name: String, additive: Bool) {
+    guard let labelMenu else { return }
+    if labelMenu.pick(name, additive: additive) { closeLabelMenu() }
+  }
+
   func openNameField(_ mode: LabelNameMode) {
     guard nameField == nil else { return }
     closeMenu()
     closePicker()
+    closeLabelMenu()
     isPreviewing = false
     nameReturn = focus
     nameField = LabelNameModel(mode: mode, strip: strip)
@@ -928,7 +968,8 @@ final class ListModel {
     now = Date()
     let gone =
       focus == .edit && editing == nil || focus == .menu && !isMenuOpen
-      || focus == .picker && picker == nil || focus == .name && nameField == nil
+      || focus == .picker && picker == nil || focus == .labelMenu && labelMenu == nil
+      || focus == .name && nameField == nil
     if gone { focus = .input }
   }
 
@@ -1021,6 +1062,7 @@ final class ListModel {
     isMenuOpen = false
     menuQuery = ""
     picker = nil
+    labelMenu = nil
     nameField = nil
     feedbackTask?.cancel()
     feedbackTask = nil

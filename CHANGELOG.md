@@ -7,6 +7,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Added
 
 - Labels: make your own, give them to thoughts as you save or later, and pick one in the strip to see only those thoughts.
+- When the label strip has more labels than fit, a +N button stays at its right edge and opens a menu of every label with its thought count. The mouse wheel scrolls the strip sideways.
 
 ### Changed
 

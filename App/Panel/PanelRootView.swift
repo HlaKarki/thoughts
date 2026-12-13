@@ -6,6 +6,7 @@ struct PanelRootView: View {
   @Bindable var input: InputModel
   var shared = SharedMenuItems(updates: UpdateMenuItem(), openSettings: nil, checkForUpdates: nil)
   @State private var inputBoxHeight = InputView.boxHeight
+  @State private var stripBottom: CGFloat = 0
 
   var body: some View {
     VStack(spacing: 0) {
@@ -15,10 +16,12 @@ struct PanelRootView: View {
     }
     .frame(width: PanelController.width)
     .frame(maxHeight: .infinity)
+    .coordinateSpace(.named(Self.space))
     .background { PanelBackground() }
     .overlay { menuLayer }
     .overlay { suggestionLayer }
     .overlay { pickerLayer }
+    .overlay { labelMenuLayer }
     .overlay { nameLayer }
     .clipShape(RoundedRectangle(cornerRadius: PanelBackground.cornerRadius, style: .continuous))
     .background {
@@ -36,6 +39,7 @@ struct PanelRootView: View {
     }
     .animation(.easeOut(duration: PanelController.duration), value: list.isMenuOpen)
     .animation(.easeOut(duration: PanelController.duration), value: list.isPickerOpen)
+    .animation(.easeOut(duration: PanelController.duration), value: list.isLabelMenuOpen)
     .animation(.easeOut(duration: PanelController.duration), value: list.isNameOpen)
     .animation(.easeOut(duration: PanelController.duration), value: input.attachment != nil)
     .animation(.easeOut(duration: PanelController.duration), value: input.isDropTargeted)
@@ -44,6 +48,7 @@ struct PanelRootView: View {
   private var overlay: PanelOverlay {
     if list.isMenuOpen { return .menu }
     if list.isPickerOpen { return .picker }
+    if list.isLabelMenuOpen { return .labelMenu }
     if list.isNameOpen { return .name }
     return list.focus == .input && input.suggestion != nil ? .suggestions : .none
   }
@@ -89,6 +94,21 @@ struct PanelRootView: View {
   }
 
   @ViewBuilder
+  private var labelMenuLayer: some View {
+    if let menu = list.labelMenu {
+      ZStack(alignment: .topTrailing) {
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { list.perform(.labelMenuClose) }
+        LabelFilterMenu(list: list, menu: menu)
+          .padding(.trailing, Self.menuTrailingInset)
+          .padding(.top, stripBottom + Self.labelMenuGap)
+      }
+      .transition(.opacity)
+    }
+  }
+
+  @ViewBuilder
   private var nameLayer: some View {
     if let field = list.nameField {
       ZStack(alignment: .bottomLeading) {
@@ -123,6 +143,9 @@ struct PanelRootView: View {
   }
 
   static let menuBottomInset: CGFloat = 74
+  static let menuTrailingInset: CGFloat = 12
+  static let labelMenuGap: CGFloat = 4
+  static let space = "panel"
 
   private var header: some View {
     VStack(spacing: 6) {
@@ -135,7 +158,13 @@ struct PanelRootView: View {
       .padding(.horizontal, 12)
       LabelStrip(
         strip: list.strip, onRename: { list.perform(.renameLabel($0)) },
-        onDelete: { list.perform(.deleteLabel($0)) })
+        onDelete: { list.perform(.deleteLabel($0)) }, onOpenMenu: { list.openLabelMenu() }
+      )
+      .onGeometryChange(for: CGFloat.self) {
+        $0.frame(in: .named(Self.space)).maxY
+      } action: {
+        stripBottom = $0
+      }
     }
     .padding(.top, 12)
     .padding(.bottom, 10)
