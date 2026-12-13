@@ -24,7 +24,9 @@ enum StripOp: Sendable, Equatable {
 @MainActor
 @Observable
 final class LabelStripModel {
-  private(set) var names: [String]
+  private(set) var names: [String] {
+    didSet { if names != oldValue { onNamesChange() } }
+  }
   private(set) var selected: [String] = [] {
     didSet {
       guard selected != oldValue else { return }
@@ -40,6 +42,7 @@ final class LabelStripModel {
   @ObservationIgnored private let store: LabelStripStore?
   @ObservationIgnored var onFailure: (String) -> Void
   @ObservationIgnored var onSelectionChange: () -> Void = {}
+  @ObservationIgnored var onNamesChange: () -> Void = {}
   @ObservationIgnored var onOp: (StripOp) -> Void = { _ in }
   @ObservationIgnored private var hasLoaded = false
   @ObservationIgnored private var suppressed: [String: Int] = [:]

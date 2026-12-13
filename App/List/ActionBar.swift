@@ -114,7 +114,7 @@ struct ActionBar: View {
       }
       hints.append(Hint(label: "Label", key: "⌘L"))
       if hasEntries { hints.append(Hint(label: "Search", key: "⌘F")) }
-      hints.append(Hint(label: "Hide", key: "esc"))
+      hints.append(Hint(label: hashtagInSearch ? "Clear" : "Hide", key: "esc"))
       return hints
     }
   }

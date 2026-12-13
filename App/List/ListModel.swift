@@ -190,6 +190,7 @@ final class ListModel {
     )
     strip.onFailure = { [weak self] in self?.tell($0) }
     strip.onOp = { [weak self] in self?.retagPending(for: $0) }
+    strip.onNamesChange = { [weak self] in self?.syncHashPrefix() }
   }
 
   var editText: String {
@@ -374,7 +375,6 @@ final class ListModel {
       let before = visible.map(\.fileName)
       entries = try index.entries(includeCleared: true)
       strip.refresh(from: entries)
-      syncHashPrefix()
       strip.holdVisible(before)
       settlePending()
       now = Date()

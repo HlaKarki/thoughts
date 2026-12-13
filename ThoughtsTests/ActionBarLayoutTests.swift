@@ -68,6 +68,11 @@ struct ActionBarLayoutTests {
     Case(
       name: "hashtag in search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Pick", "⇥"], ["Results", "↵"], ["Clear", "esc"]], hashtagInSearch: true),
+    Case(
+      name: "hashtag in search with the input focused", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Clear", "esc"]],
+      hashtagInSearch: true),
   ]
 
   static let hintSpacing = 14

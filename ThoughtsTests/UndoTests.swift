@@ -1050,6 +1050,24 @@ extension UndoTests {
     #expect(try Self.order(rig) == ["agent"])
   }
 
+  @Test func deletingTheOnlyLabelAHashSearchMatchesEndsTheHashSearch() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("launch plan", daysAgo: 2, tags: ["project"])
+    try rig.fixture.addText("fix the sink", daysAgo: 1, tags: ["home"])
+    try rig.fixture.reload()
+    model.query = "#pro"
+    #expect(model.strip.hashPrefix == "pro")
+    model.perform(.deleteLabel("project"))
+    await rig.actions.pending?.value
+    #expect(model.strip.hashPrefix == nil)
+    #expect(model.strip.shownNames == ["home"])
+    rig.actions.undoManager.undo()
+    await rig.actions.pending?.value
+    #expect(model.strip.hashPrefix == "pro")
+  }
+
   @Test func deletingAndRenamingALabelWithNoThoughtsIsStillOneUndoStep() async throws {
     let rig = try Self.rig()
     let model = rig.fixture.model
