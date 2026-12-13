@@ -82,13 +82,14 @@ struct LabelStrip: View {
           scroll.viewportWidth = $0
         }
         .mask { fadeMask }
-        .onChange(of: strip.selected) { _, selected in
-          let target = selected.last ?? Self.allID
-          withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(target, anchor: .center) }
-        }
-        .onChange(of: strip.hashPrefix == nil) { _, showsEveryLabel in
-          guard showsEveryLabel else { return }
-          proxy.scrollTo(strip.selected.last ?? Self.allID, anchor: .center)
+        .animation(nil, value: strip.shownNames)
+        .onChange(of: StripPlacement(selected: strip.selected, prefix: strip.hashPrefix)) {
+          old, new in
+          if old.prefix == new.prefix {
+            withAnimation(.easeOut(duration: 0.15)) { place(proxy) }
+          } else {
+            place(proxy)
+          }
         }
         .task {
           if let name = strip.selected.last { proxy.scrollTo(name, anchor: .center) }
@@ -112,6 +113,11 @@ struct LabelStrip: View {
     StripOverflow.hiddenCount(
       frames: frames, names: strip.shownNames, offset: scroll.offset,
       visibleWidth: scroll.viewportWidth - reserve)
+  }
+
+  private func place(_ proxy: ScrollViewProxy) {
+    let shown = strip.hashPrefix == nil ? strip.selected.last : nil
+    proxy.scrollTo(shown ?? Self.allID, anchor: .center)
   }
 
   private static let allID = "\u{0}all"
@@ -150,6 +156,11 @@ struct LabelStrip: View {
       Color.clear.frame(width: reserve)
     }
   }
+}
+
+private struct StripPlacement: Equatable {
+  let selected: [String]
+  let prefix: String?
 }
 
 struct StripScroll: Equatable {

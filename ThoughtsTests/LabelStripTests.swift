@@ -417,6 +417,45 @@ struct LabelStripTests {
       of: fixture, appearance: .aqua, name: "strip-all-light",
       then: { fixture.model.strip.select(nil) })
   }
+
+  @Test func aMenuPickDuringHashSearchScrollsThePickedTabIntoView() async throws {
+    let fixture = try ListFixture()
+    for number in 1...15 {
+      try fixture.addText("Thought \(number)", daysAgo: Double(number), tags: ["label\(number)"])
+    }
+    try fixture.reload()
+    let list = fixture.model
+    let last = try #require(list.strip.names.last)
+    let defaults = try Throwaway.defaults()
+    let hosting = NSHostingView(
+      rootView: PanelRootView(
+        preferences: Preferences(defaults: defaults), list: list, input: fixture.input))
+    hosting.frame = CGRect(origin: .zero, size: ListSnapshotTests.panelSize)
+    let window = NSWindow(
+      contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+    window.contentView = hosting
+    hosting.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(400))
+
+    list.query = "#\(last)"
+    try await Task.sleep(for: .milliseconds(400))
+    list.openLabelMenu()
+    try await Task.sleep(for: .milliseconds(400))
+    list.pickLabel(last, additive: false)
+    try await Task.sleep(for: .milliseconds(600))
+    hosting.layoutSubtreeIfNeeded()
+
+    #expect(list.query.isEmpty)
+    #expect(list.strip.selected == [last])
+    let scroller = try #require(
+      PanelHarness.views(of: NSScrollView.self, in: hosting).first {
+        ($0.documentView?.frame.width ?? 0) > $0.bounds.width + 1
+          && ($0.documentView?.frame.height ?? .infinity) <= $0.bounds.height + 1
+      })
+    let content = try #require(scroller.documentView).frame.width
+    #expect(abs(scroller.contentView.bounds.maxX - content) < 1)
+    window.contentView = nil
+  }
 }
 
 @MainActor
