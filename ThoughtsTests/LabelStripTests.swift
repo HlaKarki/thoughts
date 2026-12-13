@@ -202,23 +202,6 @@ struct LabelStripTests {
     #expect(model.query == "launch")
   }
 
-  @Test func submittingAnExistingNewLabelNameAsksToShowItWithoutTouchingTheStrip() throws {
-    let model = try hashSearchFixture().model
-    let field = LabelNameModel(mode: .new, strip: model.strip)
-    field.text = "personal"
-    #expect(field.submit() == .show("personal"))
-    #expect(model.strip.selected.isEmpty)
-    #expect(model.query == "#p launch")
-  }
-
-  @Test func showingALabelDuringHashSearchSelectsOnlyItAndDropsTheToken() throws {
-    let model = try hashSearchFixture().model
-    model.strip.select("project")
-    model.showLabel("personal")
-    #expect(model.strip.selected == ["personal"])
-    #expect(model.query == "launch")
-  }
-
   @Test func clickingAllDuringHashSearchClearsTheSelectionAndDropsTheToken() throws {
     let model = try hashSearchFixture().model
     model.strip.select("project")
@@ -453,8 +436,9 @@ struct LabelStripTests {
 
   @Test func aMenuPickDuringHashSearchScrollsThePickedTabIntoView() async throws {
     let fixture = try ListFixture()
-    for number in 1...15 {
-      try fixture.addText("Thought \(number)", daysAgo: Double(number), tags: ["label\(number)"])
+    for number in 1...10 {
+      try fixture.addText("First \(number)", daysAgo: Double(number), tags: ["alpha\(number)"])
+      try fixture.addText("Second \(number)", daysAgo: Double(number), tags: ["bravo\(number)"])
     }
     try fixture.reload()
     let list = fixture.model
@@ -470,8 +454,10 @@ struct LabelStripTests {
     hosting.layoutSubtreeIfNeeded()
     try await Task.sleep(for: .milliseconds(400))
 
-    list.query = "#\(last)"
+    list.query = "#\(last.prefix(5))"
     try await Task.sleep(for: .milliseconds(400))
+    hosting.layoutSubtreeIfNeeded()
+    let narrowed = try #require(Self.overflowingStrip(in: hosting)?.documentView?.frame.width)
     list.openLabelMenu()
     try await Task.sleep(for: .milliseconds(400))
     list.pickLabel(last, .click)
@@ -480,14 +466,18 @@ struct LabelStripTests {
 
     #expect(list.query.isEmpty)
     #expect(list.strip.selected == [last])
-    let scroller = try #require(
-      PanelHarness.views(of: NSScrollView.self, in: hosting).first {
-        ($0.documentView?.frame.width ?? 0) > $0.bounds.width + 1
-          && ($0.documentView?.frame.height ?? .infinity) <= $0.bounds.height + 1
-      })
-    let content = try #require(scroller.documentView).frame.width
-    #expect(abs(scroller.contentView.bounds.maxX - content) < 1)
+    let strip = try #require(Self.overflowingStrip(in: hosting))
+    let content = try #require(strip.documentView).frame.width
+    #expect(content > narrowed)
+    #expect(abs(strip.contentView.bounds.maxX - content) < 1)
     window.contentView = nil
+  }
+
+  private static func overflowingStrip(in view: NSView) -> NSScrollView? {
+    PanelHarness.views(of: NSScrollView.self, in: view).first {
+      ($0.documentView?.frame.width ?? 0) > $0.bounds.width + 1
+        && ($0.documentView?.frame.height ?? .infinity) <= $0.bounds.height + 1
+    }
   }
 }
 

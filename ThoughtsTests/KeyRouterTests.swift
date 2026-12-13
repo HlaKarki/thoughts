@@ -342,7 +342,8 @@ struct KeyRouterTests {
     }
     #expect(escape(.input, overlay: .picker, label: true, attachment: true) == .pickerClose)
     #expect(escape(.input, overlay: .suggestions, label: true, attachment: true) == .suggestClose)
-    #expect(escape(.input, label: true, attachment: true) == .removeAttachment)
+    #expect(escape(.input, label: true, attachment: true, hashtag: true) == .removeAttachment)
+    #expect(escape(.input, label: true, hashtag: true) == .clearHashtag)
     #expect(escape(.input, label: true) == .backToAll)
     #expect(escape(.input) == .hidePanel)
     #expect(escape(.search, hashtag: true) == .clearHashtag)

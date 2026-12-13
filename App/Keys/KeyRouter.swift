@@ -62,6 +62,8 @@ enum KeyRouter {
     case .input:
       if hasAttachment {
         .removeAttachment
+      } else if hashtagIsActive {
+        .clearHashtag
       } else if labelIsSelected {
         .backToAll
       } else {

@@ -875,6 +875,24 @@ extension UndoTests {
     #expect(try Self.order(rig) == ["home"])
   }
 
+  @Test func anExistingNameInNewLabelShowsThatLabelAndTakesTheHashOutOfSearch() throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    Self.wired(rig)
+    try rig.fixture.addText("launch plan", daysAgo: 2, tags: ["project"])
+    try rig.fixture.addText("launch party", daysAgo: 1, tags: ["personal"])
+    try rig.fixture.reload()
+    model.strip.select("project")
+    model.query = "#p launch"
+    model.perform(.newLabel)
+    model.nameField?.text = "personal"
+    #expect(model.nameField?.note == "personal exists. Press ↵ to show it.")
+    model.perform(.nameSubmit)
+    #expect(model.nameField == nil)
+    #expect(model.strip.selected == ["personal"])
+    #expect(model.query == "launch")
+  }
+
   @Test func newLabelFromMenuHasNoThoughts() async throws {
     let rig = try Self.rig()
     let model = rig.fixture.model
