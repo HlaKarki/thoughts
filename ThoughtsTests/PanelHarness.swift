@@ -357,10 +357,21 @@ final class PanelHarness {
   }
 
   func isScrolledToBottom(_ scroller: NSScrollView) -> Bool {
-    guard let document = scroller.documentView else { return false }
+    guard let gap = bottomGap(of: scroller) else { return false }
+    return abs(gap) < 1
+  }
+
+  func bottomGap(of scroller: NSScrollView) -> CGFloat? {
+    guard let document = scroller.documentView else { return nil }
     let visible = scroller.documentVisibleRect
-    let bottom = document.isFlipped ? document.bounds.maxY - visible.maxY : visible.minY
-    return abs(bottom) < 1
+    return document.isFlipped ? document.bounds.maxY - visible.maxY : visible.minY
+  }
+
+  func scrollReport(_ scroller: NSScrollView) -> String {
+    let gap = bottomGap(of: scroller).map { "\($0)" } ?? "unknown"
+    let rows = scroller.documentView?.bounds.height ?? 0
+    return
+      "the list is \(gap) pt off its bottom, showing \(scroller.contentSize.height) of \(rows) pt"
   }
 
   func caretIsVisible() -> Bool {
