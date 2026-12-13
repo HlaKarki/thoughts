@@ -54,11 +54,15 @@ final class StripWheelView: NSView {
   }
 
   static func sideways(from event: NSEvent) -> NSEvent? {
-    guard !event.hasPreciseScrollingDeltas, event.deltaX == 0, event.deltaY != 0,
-      let lines = Int32(exactly: event.deltaY.rounded(.awayFromZero)),
+    guard event.phase.isEmpty, event.momentumPhase.isEmpty, event.scrollingDeltaX == 0,
+      event.scrollingDeltaY != 0
+    else { return nil }
+    let precise = event.hasPreciseScrollingDeltas
+    let amount = precise ? event.scrollingDeltaY : event.deltaY
+    guard let steps = Int32(exactly: amount.rounded(.awayFromZero)),
       let converted = CGEvent(
-        scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: lines,
-        wheel3: 0)
+        scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 2, wheel1: 0,
+        wheel2: steps, wheel3: 0)
     else { return nil }
     return NSEvent(cgEvent: converted)
   }

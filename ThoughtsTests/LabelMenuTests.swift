@@ -133,6 +133,36 @@ struct LabelMenuTests {
     #expect(list.focus == .list)
   }
 
+  @Test func aBlankEditSnapsBackAndNoMenuOpens() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let thought = try rig.fixture.addText("one", daysAgo: 2, tags: ["agent"])
+    try rig.fixture.reload()
+    let list = rig.fixture.model
+    list.onCommand = { rig.actions.perform($0) }
+    EditInPlaceTests.begin(rig, thought)
+    list.editText = ""
+    list.openLabelMenu()
+    #expect(list.labelMenu == nil)
+    #expect(list.focus == .edit)
+    #expect(list.feedback?.text == "A thought can't be empty")
+  }
+
+  @Test func aFailedSaveDropsTheMenuAndReturnsToTheEdit() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let thought = try rig.fixture.addText("one", daysAgo: 2, tags: ["agent"])
+    try rig.fixture.reload()
+    let list = rig.fixture.model
+    list.onCommand = { rig.actions.perform($0) }
+    EditInPlaceTests.begin(rig, thought)
+    list.editText = "one, edited"
+    list.openLabelMenu()
+    #expect(list.labelMenu != nil)
+    list.finishEdit(.failed("Could not save"), for: thought.file.lastPathComponent)
+    #expect(list.labelMenu == nil)
+    #expect(list.focus == .edit)
+    await rig.actions.pending?.value
+  }
+
   @Test func theMenuFollowsTheStripWhileHashtagsAreInSearch() throws {
     let fixture = try fixture()
     let list = fixture.model
@@ -157,6 +187,11 @@ struct LabelMenuTests {
     #expect(list.picker != nil)
     list.perform(.actionsMenu)
     #expect(list.picker == nil)
+    #expect(list.isMenuOpen)
+    list.perform(.menuClose)
+    list.openNameField(.new)
+    list.perform(.actionsMenu)
+    #expect(list.nameField == nil)
     #expect(list.isMenuOpen)
   }
 
@@ -184,6 +219,7 @@ struct LabelMenuTests {
     #expect(StripReorder.index(at: 90, frames: frames, names: names, visibleEdge: 120) == 1)
     #expect(StripReorder.index(at: 120, frames: frames, names: names, visibleEdge: 120) == nil)
     #expect(StripReorder.index(at: 130, frames: frames, names: names, visibleEdge: 120) == nil)
+    #expect(StripReorder.index(at: 400, frames: frames, names: names, visibleEdge: .infinity) == 2)
   }
 
   @Test func countsOnlyTabsNotFullyLeftOfThePin() {
@@ -212,37 +248,73 @@ struct LabelMenuTests {
         == 0)
   }
 
-  @Test func aVerticalWheelBecomesASidewaysScroll() async throws {
+  private static func wheel(
+    units: CGScrollEventUnit, amount: Int32, phase: Int64 = 0, momentum: Int64 = 0
+  ) throws -> NSEvent {
+    let cg = try #require(
+      CGEvent(
+        scrollWheelEvent2Source: nil, units: units, wheelCount: 1, wheel1: amount, wheel2: 0,
+        wheel3: 0))
+    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+    cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+    return try #require(NSEvent(cgEvent: cg))
+  }
+
+  private func stripWindow() -> (NSWindow, NSHostingView<some View>) {
     let strip = LabelStripModel(names: (0..<20).map { "label-number-\($0)" })
     let window = NSWindow(
       contentRect: CGRect(x: 0, y: 0, width: 360, height: 40), styleMask: [.borderless],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    defer { window.close() }
     let hosting = NSHostingView(rootView: LabelStrip(strip: strip).frame(width: 360, height: 40))
     window.contentView = hosting
-    func scroller(in view: NSView) -> NSScrollView? {
-      if let found = view as? NSScrollView { return found }
-      return view.subviews.lazy.compactMap { scroller(in: $0) }.first
-    }
+    return (window, hosting)
+  }
+
+  private static func scroller(in view: NSView) -> NSScrollView? {
+    if let found = view as? NSScrollView { return found }
+    return view.subviews.lazy.compactMap { scroller(in: $0) }.first
+  }
+
+  private func scrolledOffset(by raw: NSEvent) async throws -> CGFloat {
+    let (window, hosting) = stripWindow()
+    defer { window.close() }
     let laidOut = await PanelHarness.waitUntil {
       hosting.layoutSubtreeIfNeeded()
-      guard let found = scroller(in: hosting), let document = found.documentView else {
+      guard let found = Self.scroller(in: hosting), let document = found.documentView else {
         return false
       }
       return document.frame.width > found.contentView.bounds.width
     }
     #expect(laidOut)
-    let scrollView = try #require(scroller(in: hosting))
-    let cg = try #require(
-      CGEvent(
-        scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -4, wheel2: 0,
-        wheel3: 0))
-    let raw = try #require(NSEvent(cgEvent: cg))
+    let scrollView = try #require(Self.scroller(in: hosting))
     let sideways = try #require(StripWheelView.sideways(from: raw))
-    scrollView.scrollWheel(with: sideways)
-    let moved = await PanelHarness.waitUntil { scrollView.contentView.bounds.origin.x > 0 }
-    #expect(moved)
     #expect(StripWheelView.sideways(from: sideways) == nil)
+    scrollView.scrollWheel(with: sideways)
+    _ = await PanelHarness.waitUntil { scrollView.contentView.bounds.origin.x > 0 }
+    return scrollView.contentView.bounds.origin.x
+  }
+
+  @Test func aVerticalLineWheelBecomesASidewaysScroll() async throws {
+    let offset = try await scrolledOffset(by: Self.wheel(units: .line, amount: -4))
+    #expect(offset > 0)
+  }
+
+  @Test func aPreciseWheelWithoutAPhaseMovesTheStripByItsPixels() async throws {
+    let raw = try Self.wheel(units: .pixel, amount: -40)
+    #expect(raw.hasPreciseScrollingDeltas)
+    #expect(raw.phase.isEmpty)
+    #expect(raw.momentumPhase.isEmpty)
+    let offset = try await scrolledOffset(by: raw)
+    #expect(abs(offset - 40) <= 1)
+  }
+
+  @Test func aGestureOrMomentumPhaseIsLeftAlone() throws {
+    let began = try Self.wheel(units: .pixel, amount: -40, phase: 1)
+    #expect(!began.phase.isEmpty)
+    #expect(StripWheelView.sideways(from: began) == nil)
+    let momentum = try Self.wheel(units: .pixel, amount: -40, momentum: 1)
+    #expect(!momentum.momentumPhase.isEmpty)
+    #expect(StripWheelView.sideways(from: momentum) == nil)
   }
 }
