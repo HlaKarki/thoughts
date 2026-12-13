@@ -18,7 +18,7 @@
   <sub>Needs macOS 15.4 or later. More at <a href="https://thoughts.hla.dev">thoughts.hla.dev</a>.</sub>
 </p>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/hero-dark.webp"><img src=".github/images/hero-light.webp" alt="The Thoughts panel beside a Lisbon travel guide in Safari. The sentence selected on the page is now the newest thought." width="880"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/hero-dark.webp"><img src=".github/images/hero-light.webp" alt="The Thoughts panel beside a Lisbon travel guide in Safari. The sentence selected on the page is now the newest thought. The strip under search shows the labels Lisbon, Work and Home." width="880"></picture>
 
 ## Save it in the app where you found it
 
@@ -47,6 +47,18 @@ Find it later in one list. Text, todos and screenshots from any app go to one li
 <h3>Every thought is a Markdown file</h3>
 <p>Each thought is one Markdown file in a folder you choose. Edit the file in any editor and the panel shows the change.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/markdown-dark.webp"><img src=".github/images/markdown-light.webp" alt="A line typed into the Markdown file shows up in the panel." width="400"></picture>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>Press ⌘L to label a thought</h3>
+<p>Press ⌘L while you type a thought, or after you select one, then pick a label or type a new name. A thought can have more than one label.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/label-dark.webp"><img src=".github/images/label-light.webp" alt="⌘L opens the label menu while a new thought is typed, and Lisbon gets a tick, so the thought saves with that label." width="400"></picture>
+</td>
+<td width="50%" valign="top">
+<h3>Click a label to see only its thoughts</h3>
+<p>Your labels sit in a strip under search. Click one and the list shows only the thoughts with that label. Esc goes back to All.</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/filter-dark.webp"><img src=".github/images/filter-light.webp" alt="A click on Work in the label strip narrows the list to the three thoughts labeled Work." width="400"></picture>
 </td>
 </tr>
 <tr>

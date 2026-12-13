@@ -20,7 +20,19 @@ export const thoughts = {
   table: { text: 'Book a table for Saturday', time: '9:05' },
   walden: { text: 'Walden, p. 90:', time: '9:15' },
   signups: { text: 'Ask why signups dipped in March', time: '10:32' },
+  adapter: { text: 'Buy a travel adapter', time: 'Sat' },
+  cable: { text: 'Bring the spare cable on Monday', time: 'Thu' },
+  flight: { text: 'Check in for the flight before 6', time: '9:41' },
 } as const satisfies Record<string, Thought>
+
+export const labels = {
+  all: 'All',
+  lisbon: 'Lisbon',
+  work: 'Work',
+  home: 'Home',
+} as const
+
+export const labelStrip = [labels.lisbon, labels.work, labels.home] as const
 
 export const today: Day = { year: 2026, month: 11, date: 23 }
 

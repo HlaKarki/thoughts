@@ -70,6 +70,34 @@ export function Search({ xstyle, size = 14, strokeWidth = 1.5 }: IconProps & { r
   )
 }
 
+export function Tag({ xstyle, size = 14 }: IconProps & { readonly size?: number }) {
+  return (
+    <svg {...svgProps(size, size, '0 0 14 14', xstyle)}>
+      <path
+        d="M1.75 2.6v3.3c0 .36.14.7.4.95l5.3 5.3a1.2 1.2 0 0 0 1.7 0l3.15-3.15a1.2 1.2 0 0 0 0-1.7l-5.3-5.3a1.34 1.34 0 0 0-.95-.4H2.6a.85.85 0 0 0-.85.85Z"
+        stroke="currentColor"
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <circle cx="4.6" cy="4.6" r="0.9" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function Pointer({ xstyle }: IconProps) {
+  return (
+    <svg {...svgProps(12, 18, '0 0 12 18', xstyle)}>
+      <path
+        d="M1 1v14l3.6-3.4 2.3 5.3 2.2-1-2.3-5.2H12z"
+        fill="#000000"
+        stroke="#FFFFFF"
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function ClearSearch({ xstyle, size = 14 }: IconProps & { readonly size?: number }) {
   return (
     <svg {...svgProps(size, size, '0 0 14 14', xstyle)}>

@@ -4,6 +4,8 @@ import { layout } from '@/styles/layout'
 import { media, space } from '@/styles/tokens.stylex'
 import { AgentsTile } from './features/AgentsTile'
 import { FeatureCard } from './features/FeatureCard'
+import { FilterTile } from './features/FilterTile'
+import { LabelTile } from './features/LabelTile'
 import { MarkdownTile } from './features/MarkdownTile'
 import { PrivacyTile } from './features/PrivacyTile'
 import { ScreenshotTile } from './features/ScreenshotTile'
@@ -16,6 +18,8 @@ const cards = [
   { content: features.screenshot, Tile: ScreenshotTile },
   { content: features.search, Tile: SearchTile },
   { content: features.markdown, Tile: MarkdownTile },
+  { content: features.label, Tile: LabelTile },
+  { content: features.filter, Tile: FilterTile },
   { content: features.agents, Tile: AgentsTile },
   { content: features.privacy, Tile: PrivacyTile },
 ] as const

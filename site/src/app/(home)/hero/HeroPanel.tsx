@@ -10,6 +10,19 @@ import { color, font, leading, media, radius, size } from '@/styles/tokens.style
 
 const panel = hero.panel
 
+function Labels({ names }: { readonly names?: ReadonlyArray<string> }) {
+  if (!names) return null
+  return (
+    <span {...stylex.props(styles.labels)}>
+      {names.map((name) => (
+        <span key={name} {...stylex.props(styles.label)}>
+          {name}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function HeroPanel() {
   return (
     <GlassPanel scale="full" xstyle={styles.panel}>
@@ -22,6 +35,13 @@ export function HeroPanel() {
           <MoreDots xstyle={styles.icon} />
         </span>
       </div>
+      <div {...stylex.props(styles.strip)}>
+        {panel.strip.map((name, index) => (
+          <span key={name} {...stylex.props(styles.tab, index === 0 && styles.tabSelected)}>
+            {name}
+          </span>
+        ))}
+      </div>
       <ul {...stylex.props(styles.list)}>
         {panel.rows.map((row) =>
           row.kind === 'text' ? (
@@ -32,6 +52,7 @@ export function HeroPanel() {
               xstyle={row.layout === 'wide' ? layout.wideFlex : row.layout === 'narrow' ? layout.narrowFlex : undefined}
             >
               {row.text}
+              <Labels names={row.labels} />
             </ThoughtRow>
           ) : (
             <ThoughtRow key={row.note} time={row.time}>
@@ -39,6 +60,7 @@ export function HeroPanel() {
                 <span {...stylex.props(styles.marker)} />
               </Photo>
               <span>{row.note}</span>
+              <Labels names={row.labels} />
             </ThoughtRow>
           ),
         )}
@@ -102,6 +124,39 @@ const styles = stylex.create({
     flexShrink: 0,
     width: 32,
     height: 32,
+  },
+  strip: {
+    display: 'flex',
+    flexShrink: 0,
+    paddingInline: 4,
+    marginTop: -4,
+  },
+  tab: {
+    display: 'flex',
+    alignItems: 'center',
+    height: 24,
+    paddingInline: 8,
+    color: color.rowTime,
+    fontFamily: font.text,
+    fontSize: size.s12,
+  },
+  tabSelected: {
+    color: color.rowText,
+  },
+  labels: {
+    display: 'inline-flex',
+    gap: 4,
+  },
+  label: {
+    display: 'flex',
+    alignItems: 'center',
+    height: 16,
+    paddingInline: 5,
+    borderRadius: radius.r4,
+    color: color.labelText,
+    backgroundColor: color.label,
+    fontSize: size.s11,
+    lineHeight: '16px',
   },
   list: {
     display: 'flex',
