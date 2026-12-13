@@ -3,7 +3,7 @@ import Yams
 
 public enum FrontMatterCodec {
   private static let ownKeys: Set<String> = [
-    "id", "created", "done", "cleared", "image", "source",
+    "id", "created", "done", "cleared", "image", "source", "tags",
   ]
   private static let sourceKeys: Set<String> = [
     "app", "bundle", "window", "url", "title", "file",
@@ -23,6 +23,16 @@ public enum FrontMatterCodec {
     case .image(let fileName, let note):
       pairs.append((key("image"), string(fileName)))
       body = note
+    }
+    if !thought.tags.isEmpty {
+      pairs.append(
+        (
+          key("tags"),
+          .sequence(
+            Node.Sequence(
+              thought.tags.map { .scalar(Node.Scalar($0, .implicit, .doubleQuoted)) },
+              .implicit, .flow))
+        ))
     }
     if let node = sourceNode(thought.source, extra: thought.extraSource) {
       pairs.append((key("source"), node))
@@ -102,6 +112,7 @@ public enum FrontMatterCodec {
         cleared: fields.cleared,
         content: content,
         source: fields.source,
+        tags: fields.tags,
         extraFrontMatter: extra.isEmpty ? "" : emit(Node(extra)),
         extraSource: fields.extraSource,
         file: file,
@@ -180,6 +191,7 @@ private struct Fields {
   var cleared: Bool
   var image: String?
   var source: Source?
+  var tags: [String]
   var extraSource: String
 }
 
@@ -237,16 +249,40 @@ extension FrontMatterCodec {
         (source, extraSource) = try sourceValue(node)
       }
 
+      var tags: [String] = []
+      if let node = values["tags"] {
+        tags = try tagsValue(node)
+      }
+
       return .success(
         Fields(
           id: id, created: created, done: done, cleared: cleared, image: image, source: source,
-          extraSource: extraSource)
+          tags: tags, extraSource: extraSource)
       )
     } catch let failure as Failure {
       return .failure(failure)
     } catch {
       return .failure(Failure(reason: "\(error)"))
     }
+  }
+
+  fileprivate static func tagsValue(_ node: Node) throws -> [String] {
+    if isNull(node) { return [] }
+    let names: [String]
+    switch node {
+    case .scalar(let scalar):
+      names = [scalar.string]
+    case .sequence(let sequence):
+      names = try sequence.map { item in
+        guard case .scalar(let scalar) = item, !isNull(item) else {
+          throw Failure(reason: "tags is not a list of text")
+        }
+        return scalar.string
+      }
+    default:
+      throw Failure(reason: "tags is not a list of text")
+    }
+    return LabelRules.unique(names.filter { !$0.isEmpty })
   }
 
   fileprivate static func sourceValue(_ node: Node) throws -> (Source?, String) {

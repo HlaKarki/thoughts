@@ -29,7 +29,14 @@ struct EditSession: Equatable {
   let original: String
   let allowsBlank: Bool
   var text: String
+  var tags: [String] = []
+  var originalTags: [String] = []
   var isSaving = false
+}
+
+struct InputLabels {
+  let read: () -> [String]
+  let write: ([String]) -> Void
 }
 
 enum EditOutcome: Sendable {
@@ -64,7 +71,18 @@ final class ListModel {
   @ObservationIgnored var onCommand: ((KeyCommand) -> Void)?
   @ObservationIgnored var onPreviewChange: ((Thought?) -> Void)?
 
-  private(set) var entries: [ThoughtEntry] = []
+  let strip: LabelStripModel
+  private(set) var picker: LabelPickerModel?
+  private(set) var labelMenu: LabelMenuModel?
+  @ObservationIgnored private var labelMenuReturn: Focus = .input
+  @ObservationIgnored private var pickerReturn: Focus = .input
+  private(set) var nameField: LabelNameModel?
+  @ObservationIgnored private var nameReturn: Focus = .input
+  @ObservationIgnored var inputLabels: InputLabels?
+  private(set) var entries: [ThoughtEntry] = [] {
+    didSet { labelCounts = Self.counts(in: entries) }
+  }
+  private(set) var labelCounts: [String: Int] = [:]
   private(set) var feedback: Feedback?
   private(set) var storageProblem: String? {
     didSet {
@@ -79,6 +97,9 @@ final class ListModel {
       } else {
         isPreviewing = false
         closeMenu()
+        closePicker()
+        closeLabelMenu()
+        closeNameField()
         watchForStorage()
       }
     }
@@ -100,6 +121,7 @@ final class ListModel {
       followsCursor = !isDeselecting
       if !isRevealing { pendingReveal = [] }
       if isMenuOpen, selection.isEmpty { closeMenu() }
+      if picker?.isRows == true, selection.isEmpty { closePicker() }
       settlePreview()
       if isPreviewing { onPreviewChange?(previewThought) }
     }
@@ -108,7 +130,11 @@ final class ListModel {
   @ObservationIgnored private var isDeselecting = false
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
+  private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
   private(set) var isMenuOpen = false
+  var isPickerOpen: Bool { picker != nil }
+  var isLabelMenuOpen: Bool { labelMenu != nil }
+  var isNameOpen: Bool { nameField != nil }
   private(set) var isPreviewing = false {
     didSet {
       if isPreviewing != oldValue { onPreviewChange?(isPreviewing ? previewThought : nil) }
@@ -128,13 +154,14 @@ final class ListModel {
       guard focus != oldValue else { return }
       if isPanelShown, !keepsFeedback { endFeedback() }
       if oldValue == .list, focus != .list { isPreviewing = false }
-      if oldValue == .edit { commitEditOnLeave() }
+      if oldValue == .edit, focus != .picker { commitEditOnLeave() }
     }
   }
   var query = "" {
     didSet {
       guard query != oldValue else { return }
       pendingReveal = []
+      syncHashPrefix()
       scheduleSearch()
     }
   }
@@ -158,6 +185,12 @@ final class ListModel {
     self.searchDelay = searchDelay
     self.feedbackDelay = feedbackDelay
     self.storageRetry = storageRetry
+    strip = LabelStripModel(
+      store: .catalog(LabelCatalog(location: location), folder: { try location.configuredFolder() })
+    )
+    strip.onFailure = { [weak self] in self?.tell($0) }
+    strip.onOp = { [weak self] in self?.retagPending(for: $0) }
+    strip.onNamesChange = { [weak self] in self?.syncHashPrefix() }
   }
 
   var editText: String {
@@ -166,7 +199,7 @@ final class ListModel {
   }
 
   var visible: [ThoughtEntry] {
-    let shown: [ThoughtEntry]
+    var shown: [ThoughtEntry]
     if let matches {
       shown = entries.filter { entry in
         guard case .thought(let thought) = entry else { return false }
@@ -174,6 +207,14 @@ final class ListModel {
       }
     } else {
       shown = entries.filter { !$0.isCleared }
+    }
+    if strip.isFiltering {
+      shown = shown.filter { entry in
+        switch entry {
+        case .thought(let thought): strip.admits(thought, name: entry.fileName)
+        case .malformed: strip.admitsOther(name: entry.fileName)
+        }
+      }
     }
     guard !pendingRemoval.isEmpty else { return shown }
     return shown.filter { !pendingRemoval.contains($0.fileName) }
@@ -212,12 +253,29 @@ final class ListModel {
     }
   }
 
+  var searchText: String {
+    HashtagToken.searchPrefix(in: query, names: strip.names)?.rest ?? query
+  }
+
   var searchTerms: [String] {
-    SearchHighlight.terms(in: query)
+    SearchHighlight.terms(in: searchText)
   }
 
   var isSearching: Bool {
-    !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  var emptyFilterMessage: String? {
+    guard visible.isEmpty, !isSearching, strip.isFiltering else { return nil }
+    return String(localized: "No thoughts in \(strip.activeNames.joined(separator: ", "))")
+  }
+
+  private func syncHashPrefix() {
+    strip.hashPrefix = HashtagToken.searchPrefix(in: query, names: strip.names)?.prefix
+  }
+
+  func noteSaved(_ file: URL) {
+    strip.holdVisible([file.lastPathComponent])
   }
 
   var selectedEntries: [ThoughtEntry] {
@@ -226,7 +284,9 @@ final class ListModel {
   }
 
   var menuItems: [ActionItem] {
-    ActionCatalog.filter(ActionCatalog.items(for: selectedEntries), by: menuQuery)
+    let labels = LabelMenu(selected: strip.selected.count == 1 ? strip.selected[0] : nil)
+    return ActionCatalog.filter(
+      ActionCatalog.items(for: selectedEntries, labels: labels), by: menuQuery)
   }
 
   var hoveredRow: String? {
@@ -263,7 +323,11 @@ final class ListModel {
   }
 
   func reveal(_ names: [String]) {
-    guard !names.isEmpty, focus != .edit, focus != .menu else { return }
+    guard !names.isEmpty, focus != .edit, focus != .menu, focus != .picker, focus != .name,
+      focus != .labelMenu
+    else {
+      return
+    }
     pendingReveal = names
     settleReveal()
   }
@@ -308,7 +372,10 @@ final class ListModel {
 
   func load() {
     do {
+      let before = visible.map(\.fileName)
       entries = try index.entries(includeCleared: true)
+      strip.refresh(from: entries)
+      strip.holdVisible(before)
       settlePending()
       now = Date()
       refreshMatches()
@@ -395,6 +462,18 @@ final class ListModel {
     selection = Self.range(from: anchor, to: target, in: names)
   }
 
+  func thoughtCount(carrying name: String) -> Int {
+    labelCounts[LabelRules.key(name)] ?? 0
+  }
+
+  private static func counts(in entries: [ThoughtEntry]) -> [String: Int] {
+    var counts: [String: Int] = [:]
+    for case .thought(let thought) in entries where !thought.cleared {
+      for key in Set(thought.tags.map(LabelRules.key)) { counts[key, default: 0] += 1 }
+    }
+    return counts
+  }
+
   func perform(_ command: KeyCommand) {
     if let storageProblem, Self.needsStorage(command) {
       tell(storageProblem)
@@ -431,6 +510,22 @@ final class ListModel {
     case .clearSearch:
       query = ""
       focus = .input
+    case .stepLabel(let delta):
+      strip.step(delta)
+      return
+    case .backToAll:
+      pick(nil, .click)
+      return
+    case .clearHashtag:
+      dropHashtagToken()
+      return
+    case .pickHashtag:
+      if let token = HashtagToken.searchPrefix(in: query, names: strip.names),
+        let first = HashtagToken.ranked(token.prefix, in: strip.names).first
+      {
+        pick(first, .click)
+      }
+      return
     case .backToInput:
       if isPreviewing {
         isPreviewing = false
@@ -461,6 +556,33 @@ final class ListModel {
       return
     case .menuClose:
       closeMenu()
+      return
+    case .openLabels:
+      openPicker(from: focus)
+      return
+    case .pickerMove(let delta):
+      picker?.moveHighlight(delta)
+      return
+    case .pickerClose:
+      closePicker()
+      return
+    case .labelMenuMove(let delta):
+      labelMenu?.moveHighlight(delta)
+      return
+    case .labelMenuPick:
+      if let name = labelMenu?.highlightedName { pickLabel(name, .click) }
+      return
+    case .labelMenuClose:
+      closeLabelMenu()
+      return
+    case .newLabel:
+      openNameField(.new)
+      return
+    case .renameLabel(let name):
+      openNameField(.rename(name))
+      return
+    case .nameClose:
+      closeNameField()
       return
     case .ignore:
       return
@@ -519,7 +641,7 @@ final class ListModel {
     }
     editing = EditSession(
       name: name, id: thought.id, file: thought.file, version: thought.version, original: text,
-      allowsBlank: allowsBlank, text: text)
+      allowsBlank: allowsBlank, text: text, tags: thought.tags, originalTags: thought.tags)
     focus = .edit
   }
 
@@ -531,6 +653,7 @@ final class ListModel {
 
   private func endEdit() {
     editing = nil
+    if picker?.isEdit == true { dismissPicker(to: .list) }
     if focus == .edit { focus = .list }
     runQueuedSelect()
   }
@@ -570,7 +693,9 @@ final class ListModel {
       }
       replace(fresh)
       editing?.version = fresh.version
+      rebaseEditTags(onto: fresh.tags)
       queuedSelect = nil
+      closeLabelMenu()
       focus = .edit
       tell(String(localized: "Changed on disk. Press Enter again to save your text."))
     case .deleted:
@@ -580,10 +705,54 @@ final class ListModel {
     case .failed(let message):
       if current {
         queuedSelect = nil
+        closeLabelMenu()
         focus = .edit
       }
       tell(message)
     }
+  }
+
+  func replace(_ thoughts: [Thought]) {
+    var updated = entries
+    var positions: [String: Int] = [:]
+    for (position, entry) in updated.enumerated() where positions[entry.fileName] == nil {
+      positions[entry.fileName] = position
+    }
+    var changed = false
+    for thought in thoughts {
+      guard let position = positions[thought.file.lastPathComponent] else { continue }
+      updated[position] = .thought(thought)
+      changed = true
+    }
+    if changed { entries = updated }
+  }
+
+  private func retagPending(for op: StripOp) {
+    let retag: ([String]) -> [String]
+    switch op {
+    case .rename(let from, let to): retag = { LabelPickerModel.renamed($0, from: from, to: to) }
+    case .delete(let name): retag = { LabelPickerModel.deleted($0, name: name) }
+    case .insert: return
+    }
+    if let inputLabels {
+      let picked = inputLabels.read()
+      if retag(picked) != picked { inputLabels.write(retag(picked)) }
+    }
+    if var session = editing {
+      session.tags = retag(session.tags)
+      session.originalTags = retag(session.originalTags)
+      editing = session
+    }
+  }
+
+  private func rebaseEditTags(onto fresh: [String]) {
+    guard let session = editing else { return }
+    let have = Set(session.tags.map(LabelRules.key))
+    let was = Set(session.originalTags.map(LabelRules.key))
+    let added = session.tags.filter { !was.contains(LabelRules.key($0)) }
+    let removed = session.originalTags.filter { !have.contains(LabelRules.key($0)) }
+    editing?.tags = LabelPickerModel.retagged(fresh, add: added, remove: removed)
+    editing?.originalTags = fresh
   }
 
   private func replace(_ thought: Thought) {
@@ -614,7 +783,9 @@ final class ListModel {
 
   @discardableResult
   func fieldDidTakeFocus(_ field: Focus) -> Bool {
-    guard !isMenuOpen || field == .menu else { return false }
+    guard !isMenuOpen || field == .menu, !isPickerOpen || field == .picker,
+      !isLabelMenuOpen || field == .labelMenu, !isNameOpen || field == .name
+    else { return false }
     focus = field
     return true
   }
@@ -626,11 +797,166 @@ final class ListModel {
     focus = .list
   }
 
+  func displayedTags(for thoughts: [Thought]) -> [[String]] {
+    let latest = Dictionary(
+      entries.compactMap { $0.thought.map { ($0.id, $0.tags) } },
+      uniquingKeysWith: { first, _ in first })
+    return thoughts.map { pendingTags[$0.id]?.tags ?? latest[$0.id] ?? $0.tags }
+  }
+
+  func holdTags(_ tags: [ThoughtID: [String]]) {
+    for (id, next) in tags {
+      pendingTags[id] = (next, (pendingTags[id]?.count ?? 0) + 1)
+    }
+  }
+
+  func releaseTags(_ ids: [ThoughtID]) {
+    for id in ids {
+      guard let held = pendingTags[id] else { continue }
+      pendingTags[id] = held.count > 1 ? (held.tags, held.count - 1) : nil
+    }
+  }
+
+  func openInputLabels() {
+    if focus == .edit {
+      focus = .input
+      if focus == .edit { return }
+    }
+    openPicker(from: .input)
+  }
+
+  private func openPicker(from origin: Focus) {
+    guard picker == nil, labelMenu == nil, !isMenuOpen else { return }
+    let target: LabelPickerModel.Target
+    let current: () -> [[String]]
+    var write: ([String]) -> Void = { _ in }
+    switch origin {
+    case .input:
+      guard let inputLabels else { return }
+      target = .input
+      current = { [inputLabels.read()] }
+      write = inputLabels.write
+    case .list:
+      let entries = selectedEntries
+      guard !entries.isEmpty else {
+        tell(String(localized: "Select a thought first"))
+        return
+      }
+      let thoughts = entries.compactMap(\.thought)
+      guard !thoughts.isEmpty else {
+        tell(String(localized: "That file can't be read"))
+        return
+      }
+      target = .rows(thoughts)
+      current = { [weak self] in self?.displayedTags(for: thoughts) ?? thoughts.map(\.tags) }
+    case .edit:
+      guard editing != nil else { return }
+      target = .edit
+      current = { [weak self] in [self?.editing?.tags ?? []] }
+      write = { [weak self] in self?.editing?.tags = $0 }
+    default:
+      return
+    }
+    isPreviewing = false
+    pickerReturn = origin
+    picker = LabelPickerModel(target: target, strip: strip, current: current, write: write)
+    focus = .picker
+  }
+
+  func closePicker() {
+    guard picker != nil else { return }
+    dismissPicker(to: pickerReturn == .edit && editing == nil ? .list : pickerReturn)
+  }
+
+  func openLabelMenu() {
+    guard labelMenu == nil, picker == nil, nameField == nil, !isMenuOpen, strip.isShown
+    else { return }
+    isPreviewing = false
+    labelMenuReturn = focus
+    labelMenu = LabelMenuModel(
+      strip: strip, count: { [weak self] in self?.thoughtCount(carrying: $0) ?? 0 })
+    focus = .labelMenu
+    if focus != .labelMenu { labelMenu = nil }
+  }
+
+  func closeLabelMenu() {
+    guard labelMenu != nil else { return }
+    labelMenu = nil
+    keepsFeedback = true
+    focus = labelMenuReturn == .edit && editing == nil ? .list : labelMenuReturn
+    keepsFeedback = false
+  }
+
+  func pickLabel(_ name: String, _ kind: LabelPick) {
+    guard labelMenu != nil else { return }
+    pick(name, kind)
+    if kind == .click {
+      closeLabelMenu()
+    } else {
+      labelMenu?.keepHighlight(on: name)
+    }
+  }
+
+  func showLabel(_ name: String) {
+    strip.choose(name)
+    dropHashtagToken()
+  }
+
+  private func dropHashtagToken() {
+    if let token = HashtagToken.searchPrefix(in: query, names: strip.names) {
+      query = token.rest
+    }
+  }
+
+  func pick(_ name: String?, _ kind: LabelPick) {
+    let token = HashtagToken.searchPrefix(in: query, names: strip.names)
+    switch (name, kind) {
+    case (nil, _):
+      strip.select(nil)
+    case (let name?, .click):
+      if token == nil { strip.select(name) } else { strip.choose(name) }
+    case (let name?, .command):
+      if token == nil { strip.toggle(name) } else { strip.addToFilter(name) }
+    case (let name?, .add):
+      strip.addToFilter(name)
+    }
+    if token != nil { dropHashtagToken() }
+  }
+
+  func openNameField(_ mode: LabelNameMode) {
+    guard nameField == nil else { return }
+    closeMenu()
+    closePicker()
+    closeLabelMenu()
+    isPreviewing = false
+    nameReturn = focus
+    nameField = LabelNameModel(mode: mode, strip: strip)
+    focus = .name
+  }
+
+  func closeNameField() {
+    guard nameField != nil else { return }
+    nameField = nil
+    keepsFeedback = true
+    focus = nameReturn == .edit && editing == nil ? .list : nameReturn
+    keepsFeedback = false
+  }
+
+  private func dismissPicker(to back: Focus) {
+    picker = nil
+    keepsFeedback = true
+    focus = back
+    keepsFeedback = false
+  }
+
   private func openMenu() {
-    guard !selection.isEmpty, !selectedEntries.isEmpty else {
+    guard selection.isEmpty || !selectedEntries.isEmpty else {
       tell(String(localized: "Select a thought first"))
       return
     }
+    closeLabelMenu()
+    closePicker()
+    closeNameField()
     menuQuery = ""
     menuHighlight = 0
     isMenuOpen = true
@@ -673,7 +999,10 @@ final class ListModel {
 
   func panelWillRefocus() {
     now = Date()
-    let gone = focus == .edit && editing == nil || focus == .menu && !isMenuOpen
+    let gone =
+      focus == .edit && editing == nil || focus == .menu && !isMenuOpen
+      || focus == .picker && picker == nil || focus == .labelMenu && labelMenu == nil
+      || focus == .name && nameField == nil
     if gone { focus = .input }
   }
 
@@ -690,6 +1019,7 @@ final class ListModel {
   }
 
   func storageRepointed() {
+    strip.reloadSaved()
     storageEpoch += 1
     storageProblem = nil
   }
@@ -764,6 +1094,9 @@ final class ListModel {
     isPreviewing = false
     isMenuOpen = false
     menuQuery = ""
+    picker = nil
+    labelMenu = nil
+    nameField = nil
     feedbackTask?.cancel()
     feedbackTask = nil
     if feedback?.kind == .confirmation { feedback = nil }
@@ -794,7 +1127,7 @@ final class ListModel {
   private static func needsStorage(_ command: KeyCommand) -> Bool {
     switch command {
     case .edit, .saveEdit, .toggleDone, .copy, .copyPath, .preview, .openSource, .showInFinder,
-      .delete, .clearDone, .actionsMenu, .menuRun:
+      .delete, .clearDone, .actionsMenu, .menuRun, .deleteLabel:
       true
     default:
       false
@@ -827,10 +1160,10 @@ final class ListModel {
       return
     }
     do {
-      let ids = try index.search(query)
+      let ids = try index.search(searchText)
       matches = Set(ids.map(\.rawValue))
       imageExcerpts = Dictionary(
-        uniqueKeysWithValues: try index.imageTextExcerpts(for: ids, query: query).map {
+        uniqueKeysWithValues: try index.imageTextExcerpts(for: ids, query: searchText).map {
           ($0.key.rawValue, $0.value)
         })
     } catch let error as ThoughtsError {

@@ -26,6 +26,7 @@ public struct Thought: Identifiable, Sendable, Equatable {
   public var cleared: Bool
   public var content: ThoughtContent
   public var source: Source?
+  public var tags: [String]
   public var extraFrontMatter: String
   public var extraSource: String
   public let file: URL
@@ -38,6 +39,7 @@ public struct Thought: Identifiable, Sendable, Equatable {
     cleared: Bool = false,
     content: ThoughtContent,
     source: Source? = nil,
+    tags: [String] = [],
     extraFrontMatter: String = "",
     extraSource: String = "",
     file: URL,
@@ -49,6 +51,7 @@ public struct Thought: Identifiable, Sendable, Equatable {
     self.cleared = cleared
     self.content = content
     self.source = source
+    self.tags = tags
     self.extraFrontMatter = extraFrontMatter
     self.extraSource = extraSource
     self.file = file

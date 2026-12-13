@@ -380,3 +380,65 @@ private func decodeRecords(_ text: String) throws -> [ThoughtRecord] {
   #expect(await scratch.run("delete", id) == 0)
   #expect(try FileManager.default.contentsOfDirectory(atPath: scratch.folder.path).isEmpty)
 }
+
+@Test func recordCarriesLabels() throws {
+  let folder = FileManager.default.temporaryDirectory
+    .appendingPathComponent("record-labels-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let store = ThoughtStore(folder: folder, trash: { $0 })
+  let tagged = try store.add(NewThought(content: .text("x"), tags: ["agent"]))
+  let plain = try store.add(NewThought(content: .text("y")))
+  func labels(of thought: Thought) throws -> [String]? {
+    let data = try JSONEncoder().encode(ThoughtRecord(thought, store: store))
+    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    return object?["labels"] as? [String]
+  }
+  #expect(try labels(of: tagged) == ["agent"])
+  #expect(try labels(of: plain) == [])
+}
+
+@Test func addTakesLabelsInExistingCasing() async throws {
+  let scratch = Scratch()
+  _ = try ThoughtStore(folder: scratch.folder).add(
+    NewThought(content: .text("seed"), tags: ["Agent"]))
+  #expect(
+    await scratch.run(
+      "add", "x", "--label", "agent", "--label", "AGENT", "--label", "work", "--json")
+      == 0)
+  let added = try #require(try decodeRecords("[" + scratch.out.text + "]").first)
+  #expect(added.labels == ["Agent", "work"])
+}
+
+@Test func addRejectsBadLabelBeforeWriting() async throws {
+  let scratch = Scratch()
+  #expect(await scratch.run("add", "x", "--label", "a b") == ExitCode.validationFailure.rawValue)
+  #expect(scratch.err.all == ["a b: Label names can't have spaces"])
+  #expect(try FileManager.default.contentsOfDirectory(atPath: scratch.folder.path).isEmpty)
+}
+
+@Test func listFiltersByLabel() async throws {
+  let scratch = Scratch()
+  let store = ThoughtStore(folder: scratch.folder)
+  _ = try store.add(NewThought(content: .text("a"), tags: ["Agent"]))
+  _ = try store.add(NewThought(content: .text("b"), tags: ["work"]))
+  let done = try store.add(NewThought(content: .text("c"), tags: ["agent"]))
+  _ = try store.add(NewThought(content: .text("d")))
+  _ = try store.setDone(true, for: done, at: Date())
+  await scratch.run("list", "--label", "agent", "--label", "WORK", "--json")
+  let open = try decodeRecords(scratch.out.text).map(\.text)
+  #expect(Set(open) == ["a", "b"])
+  scratch.out.reset()
+  await scratch.run("list", "--label", "agent", "--all", "--json")
+  #expect(Set(try decodeRecords(scratch.out.text).map(\.text)) == ["a", "c"])
+}
+
+@Test func addTakesCasingFromSavedLabelsWithoutWritingSettings() async throws {
+  let scratch = Scratch()
+  try LabelCatalog(location: scratch.location).setOrder(["Agent"], for: scratch.folder)
+  let before = try Data(contentsOf: scratch.location.settingsFile)
+  #expect(await scratch.run("add", "x", "--label", "agent", "--json") == 0)
+  let added = try #require(try decodeRecords("[" + scratch.out.text + "]").first)
+  #expect(added.labels == ["Agent"])
+  #expect(try Data(contentsOf: scratch.location.settingsFile) == before)
+}

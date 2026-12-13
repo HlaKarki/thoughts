@@ -9,7 +9,9 @@ struct KeyRouterCase: Sendable, CustomTestStringConvertible {
   let key: KeyEquivalent
   var modifiers: EventModifiers = []
   var focus: Focus = .input
-  var menuIsOpen = false
+  var overlay: PanelOverlay = .none
+  var labelIsSelected = false
+  var hashtagIsActive = false
   var inputIsEmpty = true
   var hasAttachment = false
   var characters = ""
@@ -19,7 +21,7 @@ struct KeyRouterCase: Sendable, CustomTestStringConvertible {
 }
 
 enum KeyRouterCases {
-  static let all: [KeyRouterCase] = input + search + list + menu + edit + openMenu
+  static let all: [KeyRouterCase] = input + search + list + menu + edit + openMenu + labels
 
   static let input: [KeyRouterCase] = [
     KeyRouterCase(name: "Return in the input adds", key: .return, expected: .add),
@@ -201,44 +203,158 @@ enum KeyRouterCases {
       expected: .ignore),
   ]
 
+  static let labels: [KeyRouterCase] =
+    [
+      KeyRouterCase(
+        name: "Esc in the input with a label selected goes back to All", key: .escape,
+        labelIsSelected: true, expected: .backToAll),
+      KeyRouterCase(
+        name: "Esc in the input with an attachment and a label removes the attachment",
+        key: .escape, labelIsSelected: true, hasAttachment: true, expected: .removeAttachment),
+      KeyRouterCase(
+        name: "Esc in search with a hashtag clears the hashtag", key: .escape, focus: .search,
+        hashtagIsActive: true, expected: .clearHashtag),
+      KeyRouterCase(
+        name: "Tab in search with a hashtag picks it", key: .tab, focus: .search,
+        hashtagIsActive: true, expected: .pickHashtag),
+      KeyRouterCase(
+        name: "Tab in search without a hashtag is left to the field", key: .tab, focus: .search,
+        expected: nil),
+      KeyRouterCase(
+        name: "Control Tab in the menu does nothing", key: .tab, modifiers: .control, focus: .menu,
+        expected: nil),
+      KeyRouterCase(
+        name: "Esc with suggestions open and the input focused closes them", key: .escape,
+        overlay: .suggestions, expected: .suggestClose),
+    ] + suggestions
+
+  static let suggestions: [KeyRouterCase] =
+    [
+      KeyRouterCase(
+        name: "Tab with suggestions picks", key: .tab, overlay: .suggestions, expected: .suggestPick
+      ),
+      KeyRouterCase(
+        name: "Up with suggestions moves", key: .upArrow, overlay: .suggestions,
+        inputIsEmpty: false,
+        expected: .suggestMove(-1)),
+      KeyRouterCase(
+        name: "Down with suggestions moves", key: .downArrow, overlay: .suggestions,
+        inputIsEmpty: false, expected: .suggestMove(1)),
+      KeyRouterCase(
+        name: "Return with suggestions saves", key: .return, overlay: .suggestions,
+        inputIsEmpty: false, expected: .add),
+      KeyRouterCase(
+        name: "Esc beats the attachment and the label with suggestions", key: .escape,
+        overlay: .suggestions, labelIsSelected: true, hasAttachment: true, expected: .suggestClose),
+      KeyRouterCase(
+        name: "Command L in the input opens the labels", key: KeyEquivalent("l"),
+        modifiers: .command,
+        expected: .openLabels),
+      KeyRouterCase(
+        name: "Tab in the input without suggestions is left to the field", key: .tab, expected: nil),
+    ] + pickerKeys
+
+  static let pickerKeys: [KeyRouterCase] =
+    [Focus.input, .list, .edit, .search].flatMap { focus in
+      [
+        KeyRouterCase(
+          name: "Esc with the picker open and \(focus) focused closes it", key: .escape,
+          focus: focus, overlay: .picker, labelIsSelected: true, hashtagIsActive: true,
+          hasAttachment: true, expected: .pickerClose),
+        KeyRouterCase(
+          name: "Up with the picker open and \(focus) focused moves", key: .upArrow,
+          focus: focus, overlay: .picker, expected: .pickerMove(-1)),
+        KeyRouterCase(
+          name: "Down with the picker open and \(focus) focused moves", key: .downArrow,
+          focus: focus, overlay: .picker, expected: .pickerMove(1)),
+        KeyRouterCase(
+          name: "Return with the picker open and \(focus) focused checks", key: .return,
+          focus: focus, overlay: .picker, expected: .pickerToggle),
+        KeyRouterCase(
+          name: "Command F with the picker open and \(focus) focused is left to the field",
+          key: KeyEquivalent("f"), modifiers: .command, focus: focus, overlay: .picker,
+          expected: nil),
+        KeyRouterCase(
+          name: "Control Tab with the picker open and \(focus) focused does nothing",
+          key: .tab, modifiers: .control, focus: focus, overlay: .picker, expected: nil),
+        KeyRouterCase(
+          name: "Command L with the picker open and \(focus) focused closes it",
+          key: KeyEquivalent("l"), modifiers: .command, focus: focus, overlay: .picker,
+          expected: .pickerClose),
+        KeyRouterCase(
+          name: "Tab with the picker open and \(focus) focused does nothing", key: .tab,
+          focus: focus, overlay: .picker, expected: .ignore),
+      ]
+    } + [
+      KeyRouterCase(
+        name: "Command L in the list opens the labels", key: KeyEquivalent("l"),
+        modifiers: .command, focus: .list, expected: .openLabels),
+      KeyRouterCase(
+        name: "Command L in an edit opens the labels", key: KeyEquivalent("l"),
+        modifiers: .command, focus: .edit, expected: .openLabels),
+      KeyRouterCase(
+        name: "Command L in search does nothing", key: KeyEquivalent("l"), modifiers: .command,
+        focus: .search, expected: nil),
+    ]
+
   static let openMenu: [KeyRouterCase] = [Focus.search, .list, .input, .edit].flatMap { focus in
     [
       KeyRouterCase(
         name: "Up with the menu open and \(focus) focused moves the highlight", key: .upArrow,
-        focus: focus, menuIsOpen: true, expected: .menuMove(-1)),
+        focus: focus, overlay: .menu, expected: .menuMove(-1)),
       KeyRouterCase(
         name: "Down with the menu open and \(focus) focused moves the highlight",
-        key: .downArrow, focus: focus, menuIsOpen: true, expected: .menuMove(1)),
+        key: .downArrow, focus: focus, overlay: .menu, expected: .menuMove(1)),
       KeyRouterCase(
         name: "Return with the menu open and \(focus) focused runs the item", key: .return,
-        focus: focus, menuIsOpen: true, expected: .menuRun),
+        focus: focus, overlay: .menu, expected: .menuRun),
       KeyRouterCase(
         name: "Esc with the menu open and \(focus) focused closes it", key: .escape,
-        focus: focus, menuIsOpen: true, expected: .menuClose),
+        focus: focus, overlay: .menu, expected: .menuClose),
       KeyRouterCase(
         name: "Command K with the menu open and \(focus) focused closes it",
-        key: KeyEquivalent("k"), modifiers: .command, focus: focus, menuIsOpen: true,
+        key: KeyEquivalent("k"), modifiers: .command, focus: focus, overlay: .menu,
         expected: .menuClose),
       KeyRouterCase(
         name: "Command F with the menu open and \(focus) focused is left to the field",
-        key: KeyEquivalent("f"), modifiers: .command, focus: focus, menuIsOpen: true,
+        key: KeyEquivalent("f"), modifiers: .command, focus: focus, overlay: .menu,
         expected: nil),
       KeyRouterCase(
         name: "Tab with the menu open and \(focus) focused does nothing", key: .tab,
-        focus: focus, menuIsOpen: true, expected: .ignore),
+        focus: focus, overlay: .menu, expected: .ignore),
       KeyRouterCase(
         name: "Shift Tab with the menu open and \(focus) focused does nothing", key: .tab,
-        modifiers: .shift, focus: focus, menuIsOpen: true, expected: .ignore),
+        modifiers: .shift, focus: focus, overlay: .menu, expected: .ignore),
     ]
   }
 }
 
 struct KeyRouterTests {
+  @Test func escapeOrder() {
+    func escape(
+      _ focus: Focus, overlay: PanelOverlay = .none, label: Bool = false,
+      attachment: Bool = false, hashtag: Bool = false
+    ) -> KeyCommand? {
+      KeyRouter.command(
+        for: KeyStroke(key: .escape, modifiers: []), focus: focus, overlay: overlay,
+        inputIsEmpty: true, hasAttachment: attachment, labelIsSelected: label,
+        hashtagIsActive: hashtag)
+    }
+    #expect(escape(.input, overlay: .picker, label: true, attachment: true) == .pickerClose)
+    #expect(escape(.input, overlay: .suggestions, label: true, attachment: true) == .suggestClose)
+    #expect(escape(.input, label: true, attachment: true, hashtag: true) == .removeAttachment)
+    #expect(escape(.input, label: true, hashtag: true) == .clearHashtag)
+    #expect(escape(.input, label: true) == .backToAll)
+    #expect(escape(.input) == .hidePanel)
+    #expect(escape(.search, hashtag: true) == .clearHashtag)
+  }
+
   @Test(arguments: KeyRouterCases.all)
   func mapsKey(_ c: KeyRouterCase) {
     let command = KeyRouter.command(
       for: KeyStroke(key: c.key, modifiers: c.modifiers, characters: c.characters), focus: c.focus,
-      menuIsOpen: c.menuIsOpen, inputIsEmpty: c.inputIsEmpty, hasAttachment: c.hasAttachment)
+      overlay: c.overlay, inputIsEmpty: c.inputIsEmpty, hasAttachment: c.hasAttachment,
+      labelIsSelected: c.labelIsSelected, hashtagIsActive: c.hashtagIsActive)
     #expect(command == c.expected)
   }
 

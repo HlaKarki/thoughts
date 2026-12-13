@@ -47,6 +47,7 @@ struct ThoughtRow: View {
   var hovered = false
   var terms: [String]?
   var imageExcerpt: String?
+  var hiddenLabels: Set<String> = []
 
   private static let doneOpacity = 0.45
   private static let doneTextOpacity = 0.7
@@ -66,12 +67,17 @@ struct ThoughtRow: View {
             if !note.isEmpty { label(of: note) }
           }
         }
+        if !shownTags.isEmpty { TagLine(tags: shownTags, selected: selected) }
         if let terms { SourceLine(thought: thought, terms: terms) }
         if let terms, let imageExcerpt { ImageTextLine(excerpt: imageExcerpt, terms: terms) }
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: accessibilityLabel))
+    .accessibilityLabel(Text(verbatim: spokenLabel))
+  }
+
+  private var shownTags: [String] {
+    thought.tags.filter { !hiddenLabels.contains(LabelRules.key($0)) }
   }
 
   private var isDone: Bool { thought.done != nil }
@@ -92,7 +98,7 @@ struct ThoughtRow: View {
       .fixedSize(horizontal: false, vertical: true)
   }
 
-  private var accessibilityLabel: String {
+  var spokenLabel: String {
     var parts: [String]
     switch thought.content {
     case .text(let text):
@@ -104,6 +110,9 @@ struct ThoughtRow: View {
     parts.append(time)
     if thought.cleared { parts.append(String(localized: "Cleared")) }
     if isDone { parts.append(String(localized: "done")) }
+    if !shownTags.isEmpty {
+      parts.append(String(localized: "Labels: \(shownTags.joined(separator: ", "))"))
+    }
     return parts.joined(separator: ", ")
   }
 }

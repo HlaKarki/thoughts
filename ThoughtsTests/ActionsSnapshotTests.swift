@@ -31,7 +31,7 @@ struct ActionsSnapshotTests {
     fixture.model.perform(.actionsMenu)
     #expect(fixture.model.isMenuOpen)
     #expect(fixture.model.focus == .menu)
-    #expect(fixture.model.menuItems.count == 8)
+    #expect(fixture.model.menuItems.count == 10)
     let open = try ListSnapshotTests.image(
       of: fixture.model, input: fixture.input, appearance: appearance,
       name: "actions-menu-\(suffix)")

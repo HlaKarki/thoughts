@@ -69,6 +69,7 @@ public struct StorageLocation: Sendable {
       throw ThoughtsError.io("The folder can't move while THOUGHTS_DIR is set")
     }
     let source = try resolve().resolvingSymlinksInPath()
+    let previous = try configuredFolder()
     let target = expand(destination.path)
     let resolvedTarget = target.resolvingSymlinksInPath().path
     let linkToSource = Self.isSymlink(target)
@@ -96,10 +97,11 @@ public struct StorageLocation: Sendable {
     do {
       switch rename(source, target) {
       case 0:
-        try commitRename(from: source, to: target)
+        try commitRename(from: source, to: target, previous: previous)
       case EXDEV:
         try commitCopy(
-          from: source, to: target, afterCopy: afterCopy, afterVerify: afterVerify)
+          from: source, to: target, previous: previous, afterCopy: afterCopy,
+          afterVerify: afterVerify)
       case let code:
         throw ThoughtsError.io(String(cString: strerror(code)))
       }
@@ -144,7 +146,7 @@ public struct StorageLocation: Sendable {
     return URL(fileURLWithPath: expanded).standardized
   }
 
-  private func readSettings() throws -> [String: Any] {
+  func readSettings() throws -> [String: Any] {
     guard FileManager.default.fileExists(atPath: settingsFile.path) else { return [:] }
     do {
       let data = try Data(contentsOf: settingsFile)
@@ -160,15 +162,30 @@ public struct StorageLocation: Sendable {
     }
   }
 
-  private func writeSettings(folder: URL) throws {
+  private func writeSettings(folder: URL, labelsFrom oldFolder: URL? = nil) throws {
+    try updateSettings { settings in
+      settings["folder"] = folder.path
+      guard let oldFolder else { return }
+      let oldKey = oldFolder.standardizedFileURL.path
+      let newKey = folder.standardizedFileURL.path
+      guard var labels = settings["labels"] as? [String: Any], let order = labels[oldKey] else {
+        return
+      }
+      labels[oldKey] = nil
+      labels[newKey] = order
+      settings["labels"] = labels
+    }
+  }
+
+  func updateSettings(_ change: (inout [String: Any]) -> Void) throws {
+    let version = (try? AtomicFile.info(at: settingsFile))?.version
     var settings = try readSettings()
-    settings["folder"] = folder.path
+    change(&settings)
     do {
       let data = try JSONSerialization.data(
         withJSONObject: settings, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
       try Self.createFolder(supportFolder)
-      let target: AtomicFile.Target =
-        (try? AtomicFile.info(at: settingsFile)).map { .replacing($0.version) } ?? .new
+      let target: AtomicFile.Target = version.map { .replacing($0) } ?? .new
       try AtomicFile.write(data, to: settingsFile, target: target)
     } catch let error as ThoughtsError {
       throw error
@@ -202,7 +219,7 @@ public struct StorageLocation: Sendable {
     }
   }
 
-  private func commitRename(from source: URL, to target: URL) throws {
+  private func commitRename(from source: URL, to target: URL, previous: URL) throws {
     do {
       try FileManager.default.createSymbolicLink(at: source, withDestinationURL: target)
     } catch {
@@ -210,7 +227,7 @@ public struct StorageLocation: Sendable {
       throw ThoughtsError.io(error.localizedDescription)
     }
     do {
-      try writeSettings(folder: target)
+      try writeSettings(folder: target, labelsFrom: previous)
     } catch {
       try? FileManager.default.removeItem(at: source)
       _ = Darwin.rename(target.path, source.path)
@@ -219,7 +236,8 @@ public struct StorageLocation: Sendable {
   }
 
   private func commitCopy(
-    from source: URL, to target: URL, afterCopy: () -> Void, afterVerify: () -> Void
+    from source: URL, to target: URL, previous: URL, afterCopy: () -> Void,
+    afterVerify: () -> Void
   ) throws {
     let fileManager = FileManager.default
     let createdTarget = !fileManager.fileExists(atPath: target.path)
@@ -235,7 +253,7 @@ public struct StorageLocation: Sendable {
       }
       afterCopy()
       try Self.verifyCopy(snapshot, from: source, in: target)
-      try writeSettings(folder: target)
+      try writeSettings(folder: target, labelsFrom: previous)
     } catch {
       if createdTarget {
         try? fileManager.removeItem(at: target)

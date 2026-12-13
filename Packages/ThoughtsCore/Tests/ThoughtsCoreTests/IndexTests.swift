@@ -848,3 +848,53 @@ private func onlyName(in fx: Fixture) throws -> String? {
   #expect(!FileManager.default.fileExists(atPath: shot.file.path))
   #expect(!FileManager.default.fileExists(atPath: image.path))
 }
+
+@Test func labelFilterMeansEither() throws {
+  let fx = Fixture()
+  let a = try fx.store.add(
+    NewThought(content: .text("one"), tags: ["agent"], created: Date(timeIntervalSince1970: 1_000)))
+  let b = try fx.store.add(
+    NewThought(content: .text("two"), tags: ["Work"], created: Date(timeIntervalSince1970: 2_000)))
+  _ = try fx.store.add(
+    NewThought(content: .text("three"), created: Date(timeIntervalSince1970: 3_000)))
+  _ = try fx.sync.reconcile(nil)
+  #expect(try fx.index.search("label:agent label:work") == [a.id, b.id])
+  #expect(try fx.index.search("label:AGENT") == [a.id])
+  #expect(try fx.index.search("label:agent one") == [a.id])
+  #expect(try fx.index.search("label:agent two").isEmpty)
+}
+
+@Test func indexKeepsTags() throws {
+  let fx = Fixture()
+  _ = try fx.store.add(NewThought(content: .text("one"), tags: ["agent"]))
+  _ = try fx.sync.reconcile(nil)
+  let entries = try fx.index.entries(includeCleared: false)
+  guard case .thought(let thought)? = entries.first else {
+    Issue.record("no thought entry")
+    return
+  }
+  #expect(thought.tags == ["agent"])
+}
+
+@Test func schemaTwoRebuildsTags() throws {
+  let fx = Fixture()
+  let text = "---\nid: aaaaaaaa\ncreated: 2026-11-22T10:10:10.000+00:00\ntags: [agent]\n---\nbody\n"
+  try text.write(
+    to: fx.folder.appendingPathComponent("old.md"), atomically: false, encoding: .utf8)
+  _ = try fx.sync.reconcile(nil)
+  try fx.index.close()
+  let pool = try DatabasePool(path: fx.indexURL.path)
+  try pool.write {
+    try $0.execute(sql: "UPDATE thoughts SET entry = json_remove(entry, '$.tags')")
+    try $0.execute(sql: "PRAGMA user_version = 1")
+  }
+  try pool.close()
+  let reopened = try SearchIndex(url: fx.indexURL, folder: fx.folder)
+  _ = try IndexSync(store: fx.store, index: reopened, recognizer: fx.recognizer).reconcile(nil)
+  let entries = try reopened.entries(includeCleared: false)
+  guard case .thought(let thought)? = entries.first else {
+    Issue.record("no thought entry")
+    return
+  }
+  #expect(thought.tags == ["agent"])
+}

@@ -6,6 +6,22 @@ enum Focus: Equatable, Hashable {
   case list
   case menu
   case edit
+  case picker
+  case name
+  case labelMenu
+
+  var stepsLabels: Bool {
+    self != .edit && self != .menu && self != .picker && self != .name && self != .labelMenu
+  }
+}
+
+enum PanelOverlay: Equatable {
+  case none
+  case menu
+  case suggestions
+  case picker
+  case name
+  case labelMenu
 }
 
 enum KeyCommand: Equatable {
@@ -34,6 +50,25 @@ enum KeyCommand: Equatable {
   case menuMove(Int)
   case menuRun
   case menuClose
+  case stepLabel(Int)
+  case pickHashtag
+  case suggestMove(Int)
+  case suggestPick
+  case suggestClose
+  case openLabels
+  case pickerMove(Int)
+  case pickerToggle
+  case pickerClose
+  case labelMenuMove(Int)
+  case labelMenuPick
+  case labelMenuClose
+  case newLabel
+  case renameLabel(String)
+  case deleteLabel(String)
+  case nameSubmit
+  case nameClose
+  case clearHashtag
+  case backToAll
   case ignore
 }
 

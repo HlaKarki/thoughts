@@ -68,8 +68,8 @@ struct ActionCatalogTests {
     let items = ActionCatalog.items(for: [screenshot])
     #expect(
       Self.ids(items) == [
-        "copy", "copyPath", "edit", "toggleDone", "preview", "openSource", "showInFinder",
-        "delete",
+        "copy", "copyPath", "edit", "toggleDone", "labels", "preview", "openSource",
+        "showInFinder", "delete",
       ])
     #expect(items.first?.title == "Copy")
     #expect(items.last?.destructive == true)

@@ -305,6 +305,23 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
   #expect(!fx.text(open.file).contains("cleared: true"))
 }
 
+@Test func clearingDoneOnlyTouchesTheGivenThoughts() throws {
+  let fx = Fixture()
+  let first = fx.addText("a", created: Date(timeIntervalSince1970: 1_700_000_000))
+  let second = fx.addText("b", created: Date(timeIntervalSince1970: 1_700_000_100))
+  _ = try fx.store.setDone(true, for: first.id, at: Date())
+  _ = try fx.store.setDone(true, for: second.id, at: Date())
+  var cleared: [Thought] = []
+  try fx.store.clearingDone(only: [second.id], landing: &cleared)
+  #expect(cleared.map(\.id) == [second.id])
+  for case .thought(let thought) in try fx.store.entries() {
+    #expect(thought.cleared == (thought.id == second.id))
+  }
+  var rest: [Thought] = []
+  try fx.store.clearingDone(only: nil, landing: &rest)
+  #expect(rest.map(\.id) == [first.id])
+}
+
 @Test func deleteTrashesMarkdownAndImage() throws {
   let fx = Fixture()
   let png = encoded(grayImage(width: 20, height: 20), as: .png)
@@ -358,11 +375,11 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
 
 @Test func rewritesKeepUnknownKeys() throws {
   let fx = Fixture()
-  let file = fx.writeFrontMatter(id: "tagged01", extra: "tags: [a, b]\n")
+  let file = fx.writeFrontMatter(id: "tagged01", extra: "topics: [a, b]\n")
   let id = ThoughtID(rawValue: "tagged01")!
   _ = try fx.store.setDone(true, for: id, at: Date())
   let text = fx.text(file)
-  #expect(text.contains("tags:"))
+  #expect(text.contains("topics:"))
   #expect(text.contains("- a") || text.contains("[a, b]"))
 }
 
@@ -512,4 +529,62 @@ extension ThoughtEntry {
     if case .malformed(let file, _) = self { return file == url }
     return false
   }
+}
+
+private func relabel(_ thoughts: [Thought], _ change: ThoughtChange) -> [Amendment] {
+  thoughts.map { Amendment(id: $0.id, file: $0.file, expected: $0.version, change: change) }
+}
+
+@Test func addWritesTags() throws {
+  let fx = Fixture()
+  let thought = try fx.store.add(NewThought(content: .text("x"), tags: ["agent"]))
+  #expect(try fx.store.thought(matching: thought.id.rawValue).tags == ["agent"])
+}
+
+@Test func amendSetsTagsAndKeepsBody() throws {
+  let fx = Fixture()
+  let thought = fx.addText("keep me")
+  _ = try fx.store.amend(relabel([thought], .tags(["work"])))
+  let reread = try fx.store.thought(matching: thought.id.rawValue)
+  #expect(reread.tags == ["work"])
+  #expect(reread.content == .text("keep me"))
+}
+
+@Test func amendSetsTextAndTagsTogether() throws {
+  let fx = Fixture()
+  let thought = fx.addText("old")
+  _ = try fx.store.amend(relabel([thought], .textAndTags("new", ["a", "b"])))
+  let reread = try fx.store.thought(matching: thought.id.rawValue)
+  #expect(reread.content == .text("new"))
+  #expect(reread.tags == ["a", "b"])
+}
+
+@Test func amendEachSkipsChangedFiles() throws {
+  let fx = Fixture()
+  let three = (1...3).map { fx.addText("t\($0)") }
+  try "---\nid: \(three[1].id)\n---\nedited elsewhere with more text\n"
+    .write(to: three[1].file, atomically: false, encoding: .utf8)
+  let outcome = try fx.store.amendEach(relabel(three, .tags(["work"])))
+  #expect(outcome.applied.map(\.id) == [three[0].id, three[2].id])
+  #expect(outcome.skipped == [three[1].id])
+  #expect(try fx.store.thought(matching: three[1].id.rawValue).tags == [])
+  #expect(try fx.store.thought(matching: three[0].id.rawValue).tags == ["work"])
+}
+
+@Test func amendEachSkipsMissingAndMalformed() throws {
+  let fx = Fixture()
+  let three = (1...3).map { fx.addText("t\($0)") }
+  try FileManager.default.removeItem(at: three[0].file)
+  try "---\nid: [\n---\n".write(to: three[1].file, atomically: false, encoding: .utf8)
+  let outcome = try fx.store.amendEach(relabel(three, .tags(["work"])))
+  #expect(outcome.applied.map(\.id) == [three[2].id])
+  #expect(outcome.skipped == [three[0].id, three[1].id])
+  #expect(fx.text(three[1].file) == "---\nid: [\n---\n")
+}
+
+@Test func amendEachThrowsWhenFolderIsMissing() throws {
+  let fx = Fixture()
+  let thought = fx.addText("x")
+  try FileManager.default.removeItem(at: fx.folder)
+  #expect(throws: ThoughtsError.self) { try fx.store.amendEach(relabel([thought], .tags(["a"]))) }
 }

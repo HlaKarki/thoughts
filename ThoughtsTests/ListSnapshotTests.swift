@@ -50,6 +50,28 @@ struct ListSnapshotTests {
     await ListFixture.settle()
   }
 
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func rowLabels(_ appearance: NSAppearance.Name) async throws {
+    let suffix = appearance == .aqua ? "light" : "dark"
+    let fixture = try ListFixture()
+    defer { withExtendedLifetime(fixture) {} }
+    let many = try fixture.addText(
+      "Compare the three pricing pages", daysAgo: 3,
+      tags: ["pricing", "research", "competitors", "q4 planning", "design", "onboarding", "Home"])
+    let picture = try fixture.addScreenshot(note: "Reword the empty state", daysAgo: 2)
+    try fixture.retag(picture, to: ["design", "copy"])
+    try fixture.addText("Ask the team for the staging key", daysAgo: 1, tags: ["work", "design"])
+    try fixture.addText("No labels here", daysAgo: 0.5)
+    try fixture.reload()
+    fixture.model.strip.select("design")
+    fixture.model.select(many.file.lastPathComponent, extend: false)
+    let image = try Self.image(
+      of: fixture.model, input: fixture.input, appearance: appearance, name: "list-labels-\(suffix)"
+    )
+    #expect(SnapshotTests.colorCount(of: image) > 1)
+    await ListFixture.settle()
+  }
+
   static func image(
     of model: ListModel, input: InputModel, appearance: NSAppearance.Name, name: String
   ) throws

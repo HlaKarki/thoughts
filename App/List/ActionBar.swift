@@ -8,6 +8,9 @@ struct ActionBar: View {
   let hasAttachment: Bool
   var isPreviewing = false
   var feedback: Feedback?
+  var suggestion = false
+  var hashtagInSearch = false
+  var labelSelected = false
 
   var body: some View {
     ZStack(alignment: .trailing) {
@@ -65,6 +68,18 @@ struct ActionBar: View {
       ]
     case .menu:
       return [Hint(label: "Run", key: "↵"), Hint(label: "Close", key: "esc")]
+    case .picker:
+      return [
+        Hint(label: "Check", key: "↵"), Hint(label: "Move", key: "↑↓"),
+        Hint(label: "Done", key: "esc"),
+      ]
+    case .labelMenu:
+      return [
+        Hint(label: "Pick", key: "↵"), Hint(label: "Move", key: "↑↓"),
+        Hint(label: "Close", key: "esc"),
+      ]
+    case .name:
+      return [Hint(label: "Save", key: "↵"), Hint(label: "Cancel", key: "esc")]
     case .edit:
       return [
         Hint(label: "Save", key: "↵"),
@@ -72,22 +87,42 @@ struct ActionBar: View {
         Hint(label: "Cancel", key: "esc"),
       ]
     case .search:
+      if hashtagInSearch {
+        return [
+          Hint(label: "Pick", key: "⇥"), Hint(label: "Results", key: "↵"),
+          Hint(label: "Clear", key: "esc"),
+        ]
+      }
       return [Hint(label: "Select", key: "↓"), Hint(label: "Clear", key: "esc")]
     case .input:
+      if suggestion {
+        return [
+          Hint(label: "Pick", key: "⇥"), Hint(label: "Move", key: "↑↓"),
+          Hint(label: "Save as typed", key: "↵"),
+        ]
+      }
       if hasAttachment {
-        return [Hint(label: "Add", key: "↵"), Hint(label: "Remove image", key: "esc")]
+        return [
+          Hint(label: "Add", key: "↵"), Hint(label: "Label", key: "⌘L"),
+          Hint(label: "Remove image", key: "esc"),
+        ]
       }
       var hints: [Hint] = []
       if inputIsEmpty {
         if hasEntries { hints.append(Hint(label: "Select", key: "↑")) }
-        hints.append(Hint(label: "Paste", key: "⌘V"))
       } else {
         hints.append(Hint(label: "Add", key: "↵"))
       }
+      hints.append(Hint(label: "Label", key: "⌘L"))
       if hasEntries { hints.append(Hint(label: "Search", key: "⌘F")) }
-      hints.append(Hint(label: "Hide", key: "esc"))
+      hints.append(Hint(label: escapeLabel, key: "esc"))
       return hints
     }
+  }
+
+  private var escapeLabel: LocalizedStringKey {
+    if hashtagInSearch { return "Clear" }
+    return labelSelected ? "All" : "Hide"
   }
 
   private struct Hint {

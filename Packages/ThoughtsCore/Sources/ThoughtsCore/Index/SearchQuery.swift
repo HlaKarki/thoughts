@@ -16,8 +16,10 @@ public struct SearchQuery: Sendable, Equatable {
       if rest.first == "\"" {
         let (text, closed) = Self.takeQuoted(&rest)
         add(text, isPhrase: closed)
-      } else if let app = Self.takeApp(&rest) {
+      } else if let app = Self.takeValue("app:", &rest) {
         filters.apps.append(app)
+      } else if let label = Self.takeValue("label:", &rest) {
+        filters.labels.append(label)
       } else {
         let end = rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex
         let word = String(rest[..<end])
@@ -55,8 +57,8 @@ public struct SearchQuery: Sendable, Equatable {
     return (text.trimmingCharacters(in: .whitespacesAndNewlines), end != nil)
   }
 
-  private static func takeApp(_ rest: inout Substring) -> String? {
-    guard let prefix = rest.range(of: "app:", options: [.anchored, .caseInsensitive]) else {
+  private static func takeValue(_ key: String, _ rest: inout Substring) -> String? {
+    guard let prefix = rest.range(of: key, options: [.anchored, .caseInsensitive]) else {
       return nil
     }
     var after = rest[prefix.upperBound...]
@@ -87,8 +89,9 @@ public struct SearchFilters: Sendable, Equatable {
 
   public internal(set) var states: [State] = []
   public internal(set) var apps: [String] = []
+  public internal(set) var labels: [String] = []
 
-  public var isEmpty: Bool { states.isEmpty && apps.isEmpty }
+  public var isEmpty: Bool { states.isEmpty && apps.isEmpty && labels.isEmpty }
 
   public func match(_ thought: Thought) -> Bool {
     states.allSatisfy { state in
@@ -103,5 +106,9 @@ public struct SearchFilters: Sendable, Equatable {
         thought.source?.app?.range(
           of: app, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
       }
+      && (labels.isEmpty
+        || labels.contains { label in
+          thought.tags.contains { LabelRules.key($0) == LabelRules.key(label) }
+        })
   }
 }

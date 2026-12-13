@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ThoughtsCore
 
 @testable import Thoughts
 
@@ -197,7 +198,7 @@ struct PanelReportTests {
       let fieldStart = field.convert(field.bounds, to: nil)
       let listStart = list.convert(list.bounds, to: nil)
       let line = InputField.lineHeight
-      #expect(harness.isScrolledToBottom(list))
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the show")
       await harness.type("a")
       for lines in 2...7 {
         await harness.press(.returnKey, .shift)
@@ -210,7 +211,7 @@ struct PanelReportTests {
         #expect(fieldNow.height == fieldStart.height + (shown - 1) * line, "at \(lines) lines")
         #expect(listNow.maxY == listStart.maxY, "the list top moved at \(lines) lines")
         #expect(listNow.minY == listStart.minY + (shown - 1) * line, "at \(lines) lines")
-        #expect(harness.isScrolledToBottom(list), "the list left its bottom at \(lines) lines")
+        #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) at \(lines) lines")
         #expect(harness.caretIsVisible(), "the caret is out of view at \(lines) lines")
       }
       #expect(harness.input.text == Array(repeating: "a", count: 7).joined(separator: "\n"))
@@ -219,6 +220,45 @@ struct PanelReportTests {
       await harness.settle("after the add")
       #expect(field.convert(field.bounds, to: nil) == fieldStart)
       #expect(list.convert(list.bounds, to: nil) == listStart)
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func thePanelOpensWithTheNewestThoughtInView(labelled: Bool) async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...40 {
+        try harness.fixture.addText(
+          "thought \(number)", daysAgo: Double(41 - number),
+          tags: labelled ? ["label\(number % 4)"] : [])
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      #expect(harness.list.strip.isShown == labelled)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list))")
+    }
+  }
+
+  @Test func theListKeepsItsBottomWhenTheNewestThoughtGrowsInPlace() async throws {
+    try await PanelHarness.run { harness in
+      try harness.fixture.addText("older", daysAgo: 50, tags: ["work"])
+      var newest: Thought?
+      for number in 1...40 {
+        newest = try harness.fixture.addText("thought \(number)", daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      let viewport = list.contentSize.height
+      let rows = try #require(list.documentView).bounds.height
+      #expect(harness.list.strip.isShown)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the show")
+      try harness.fixture.retag(try #require(newest), to: ["work"])
+      try harness.fixture.reload()
+      await harness.settle("after the retag")
+      #expect(list.contentSize.height == viewport)
+      #expect(try #require(list.documentView).bounds.height > rows)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the retag")
     }
   }
 

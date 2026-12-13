@@ -127,7 +127,8 @@ public struct ThoughtsMCPServer: Sendable {
         throw ValidationError("state must be open, done or all")
       }
       let (page, store) = try ListCommand.thoughts(
-        state: state, request: try arguments.page(), in: environment)
+        state: state, labels: try arguments.optionalStrings("labels"),
+        request: try arguments.page(), in: environment)
       return try ToolReply(PageReply(page, store: store))
     case "add_thought":
       let input = AddInput(
@@ -136,7 +137,8 @@ public struct ThoughtsMCPServer: Sendable {
         imageData: try arguments.optionalString("image_data"),
         note: try arguments.optionalString("note"),
         url: try arguments.optionalString("url"),
-        title: try arguments.optionalString("title"))
+        title: try arguments.optionalString("title"),
+        labels: try arguments.optionalStrings("labels"))
       let (thought, store) = try AddCommand.add(
         input, names: .tool, app: clientName ?? "MCP", in: environment)
       return try ToolReply(AgentThought(ThoughtRecord(thought, store: store)))

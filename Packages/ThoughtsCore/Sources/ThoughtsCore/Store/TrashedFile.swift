@@ -33,6 +33,8 @@ extension Thought {
 public enum ThoughtChange: Sendable, Equatable {
   case mark(ThoughtMark)
   case text(String)
+  case tags([String])
+  case textAndTags(String, [String])
 }
 
 public struct Amendment: Sendable, Equatable {
@@ -46,5 +48,15 @@ public struct Amendment: Sendable, Equatable {
     self.file = file
     self.expected = expected
     self.change = change
+  }
+}
+
+public struct AmendEachOutcome: Sendable {
+  public let applied: [Thought]
+  public let skipped: [ThoughtID]
+
+  public init(applied: [Thought], skipped: [ThoughtID]) {
+    self.applied = applied
+    self.skipped = skipped
   }
 }

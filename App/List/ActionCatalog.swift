@@ -9,8 +9,38 @@ struct ActionItem: Identifiable, Equatable {
   let destructive: Bool
 }
 
+struct LabelMenu: Equatable {
+  var selected: String?
+}
+
 enum ActionCatalog {
-  static func items(for selection: [ThoughtEntry]) -> [ActionItem] {
+  static func items(for selection: [ThoughtEntry], labels: LabelMenu? = nil) -> [ActionItem] {
+    var items = thoughtItems(for: selection)
+    guard let labels else { return items }
+    guard !items.isEmpty else { return selection.isEmpty ? labelItems(labels) : [] }
+    let delete = items.last { $0.id == "delete" }
+    items.removeAll { $0.id == "delete" }
+    items.append(contentsOf: labelItems(labels))
+    if let delete { items.append(delete) }
+    return items
+  }
+
+  private static func labelItems(_ labels: LabelMenu) -> [ActionItem] {
+    var items = [item("newLabel", String(localized: "New label…"), "", .newLabel)]
+    if let name = labels.selected {
+      items.append(
+        item(
+          "renameLabel", String(localized: "Rename \u{201C}\(name)\u{201D}…"), "",
+          .renameLabel(name)))
+      items.append(
+        item(
+          "deleteLabel", String(localized: "Delete \u{201C}\(name)\u{201D}"), "",
+          .deleteLabel(name)))
+    }
+    return items
+  }
+
+  private static func thoughtItems(for selection: [ThoughtEntry]) -> [ActionItem] {
     guard !selection.isEmpty else { return [] }
     let thoughts = selection.compactMap(\.thought)
     let single = selection.count == 1
@@ -29,6 +59,7 @@ enum ActionCatalog {
         "toggleDone",
         allDone ? String(localized: "Mark not done") : String(localized: "Mark done"), "⌘↵",
         .toggleDone))
+    items.append(item("labels", String(localized: "Labels…"), "⌘L", .openLabels))
     if single { items.append(item("preview", String(localized: "Preview"), "Space", .preview)) }
     if single, SourceOpener.canOpen(thoughts[0].source) {
       items.append(item("openSource", String(localized: "Open original"), "⌘O", .openSource))

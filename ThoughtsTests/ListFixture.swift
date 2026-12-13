@@ -71,6 +71,8 @@ final class ListFixture {
       mounts: mounts, feedbackDelay: feedbackDelay, storageRetry: storageRetry)
     input = InputModel(
       location: location, now: { Self.now }, onFailure: { [model] in model.tell($0) })
+    input.onManualSave = { [model] in model.noteSaved($0.file) }
+    input.follow(model)
   }
 
   deinit {
@@ -90,11 +92,12 @@ final class ListFixture {
 
   @discardableResult
   func addText(
-    _ text: String, daysAgo: Double, done: Bool = false, source: Source? = nil
+    _ text: String, daysAgo: Double, done: Bool = false, source: Source? = nil,
+    tags: [String] = []
   ) throws -> Thought {
     var thought = try store.add(
       NewThought(
-        content: .text(text), source: source,
+        content: .text(text), source: source, tags: tags,
         created: Self.now.addingTimeInterval(-daysAgo * 86400)))
     if done { thought = try store.setDone(true, for: thought.id, at: Self.now) }
     return thought
@@ -112,6 +115,13 @@ final class ListFixture {
         created: Self.now.addingTimeInterval(-daysAgo * 86400)))
     if done { thought = try store.setDone(true, for: thought.id, at: Self.now) }
     return thought
+  }
+
+  func retag(_ thought: Thought, to tags: [String]) throws {
+    _ = try store.amendEach([
+      Amendment(
+        id: thought.id, file: thought.file, expected: thought.version, change: .tags(tags))
+    ])
   }
 
   func addUnreadable(name: String, daysAgo: Double) throws {

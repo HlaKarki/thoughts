@@ -14,6 +14,7 @@ private func makeThought(
   cleared: Bool = false,
   content: ThoughtContent = .text("remember the milk"),
   source: Source? = nil,
+  tags: [String] = [],
   extraFrontMatter: String = ""
 ) -> Thought {
   Thought(
@@ -23,6 +24,7 @@ private func makeThought(
     cleared: cleared,
     content: content,
     source: source,
+    tags: tags,
     extraFrontMatter: extraFrontMatter,
     file: file,
     version: version
@@ -117,7 +119,7 @@ private func decode(_ text: String) -> ThoughtEntry {
   let text = """
     ---
     id: a1b2c3d4
-    tags: [a, b]
+    topics: [a, b]
     created: 2026-11-22T18:14:03.120-05:00
     extra:
       owner: hla
@@ -133,7 +135,7 @@ private func decode(_ text: String) -> ThoughtEntry {
     Issue.record("expected thought")
     return
   }
-  #expect(first.extraFrontMatter.contains("tags"))
+  #expect(first.extraFrontMatter.contains("topics"))
   #expect(first.extraFrontMatter.contains("extra"))
   guard case .thought(let second) = decode(FrontMatterCodec.encode(first)) else {
     Issue.record("expected thought")
@@ -141,9 +143,9 @@ private func decode(_ text: String) -> ThoughtEntry {
   }
   #expect(second == first)
   let encoded = FrontMatterCodec.encode(second)
-  let tags = encoded.range(of: "tags:")
+  let topics = encoded.range(of: "topics:")
   let extra = encoded.range(of: "extra:")
-  #expect(tags != nil && extra != nil && tags!.lowerBound < extra!.lowerBound)
+  #expect(topics != nil && extra != nil && topics!.lowerBound < extra!.lowerBound)
   #expect(encoded.contains("owner: hla"))
   #expect(encoded.contains("- two"))
 }
@@ -327,7 +329,7 @@ private func thought(from text: String) -> Thought? {
 @Test func anchorsAndAliasesInUnknownKeysAreMalformed() {
   let texts = [
     "---\nid: a1b2c3d4\nlol: &a [x, x]\nlols: [*a, *a]\n---\nx\n",
-    "---\nid: a1b2c3d4\ntags: &t [a]\n---\nx\n",
+    "---\nid: a1b2c3d4\ntopics: &t [a]\n---\nx\n",
     "---\nid: &i a1b2c3d4\ncopy: *i\n---\nx\n",
     "---\nid: a1b2c3d4\n? &k key\n: value\n---\nx\n",
     "---\nid: a1b2c3d4\nsource: {app: Code, a: &x [1, 1], b: [*x, *x]}\n---\nx\n",
@@ -376,4 +378,50 @@ private func thought(from text: String) -> Thought? {
   let atEnd = thought(from: "---\n\(fields)--- ")
   #expect(atEnd?.cleared == true)
   #expect(atEnd?.content == .text(""))
+}
+
+private func decodeTagsLine(_ line: String) -> ThoughtEntry {
+  decode("---\nid: a1b2c3d4\n\(line)\n---\nbody\n")
+}
+
+private func tags(of line: String) -> [String]? {
+  guard case .thought(let thought) = decodeTagsLine(line) else { return nil }
+  return thought.tags
+}
+
+private func reason(of line: String) -> String? {
+  guard case .malformed(_, let reason) = decodeTagsLine(line) else { return nil }
+  return reason
+}
+
+@Test func roundTripsTags() {
+  let thought = makeThought(tags: ["agent", "before-friday"])
+  let text = FrontMatterCodec.encode(thought)
+  #expect(text.contains("tags: [\"agent\", \"before-friday\"]\n"))
+  #expect(decode(text) == .thought(thought))
+}
+
+@Test func readsEveryTagsForm() {
+  #expect(tags(of: "tags: agent") == ["agent"])
+  #expect(tags(of: "tags:\n  - agent\n  - Work") == ["agent", "Work"])
+  #expect(tags(of: "tags: [agent, AGENT, work]") == ["agent", "work"])
+  #expect(tags(of: "tags:") == [])
+  #expect(tags(of: "tags: [project/sub]") == ["project/sub"])
+}
+
+@Test func rejectsNonListTags() {
+  #expect(reason(of: "tags: {a: b}") == "tags is not a list of text")
+  #expect(reason(of: "tags: [[x]]") == "tags is not a list of text")
+}
+
+@Test func omitsEmptyTags() {
+  #expect(!FrontMatterCodec.encode(makeThought(tags: [])).contains("tags"))
+}
+
+@Test func writesTagsBeforeSource() {
+  let text = FrontMatterCodec.encode(
+    makeThought(source: Source(app: "Safari"), tags: ["agent"]))
+  let tags = text.range(of: "tags:")
+  let source = text.range(of: "source:")
+  #expect(tags != nil && source != nil && tags!.lowerBound < source!.lowerBound)
 }

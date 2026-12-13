@@ -19,7 +19,8 @@ enum ToolCatalog {
           "state": [
             "type": "string", "enum": ["open", "done", "all"],
             "description": "Which thoughts to list. Defaults to open. all adds cleared thoughts.",
-          ]
+          ],
+          "labels": strings("Only thoughts with any of these labels. Case does not matter."),
         ].merging(paging) { $1 }),
       annotations: reading, outputSchema: page),
     Tool(
@@ -35,6 +36,9 @@ enum ToolCatalog {
         "note": string("A note for the image."),
         "url": string("The web page the thought came from, as an http or https link."),
         "title": string("The title of that page."),
+        "labels": strings(
+          "Labels to put on it, like agent. No spaces, commas or /. An existing label keeps its casing."
+        ),
       ]),
       annotations: .init(
         readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false),
@@ -108,7 +112,7 @@ enum ToolCatalog {
       description: """
         Search thoughts, newest first, including the text in screenshots, notes and sources. \
         Every word must match. Quote a phrase to match it exactly. is:open, is:done, is:cleared, \
-        is:image and app:Name narrow the result. pending_images counts screenshots whose text is \
+        is:image, app:Name and label:Name narrow the result. pending_images counts screenshots whose text is \
         still being read, so search again later if it is above 0.
         """,
       inputSchema: input(
@@ -143,12 +147,13 @@ enum ToolCatalog {
       "image": string("The path of the image."),
       "file": string("The path of the Markdown file."),
       "source": ["type": "object", "description": "Where it came from."],
+      "labels": strings("The labels on it. Empty when it has none."),
       "version": string("Pass this to edit_thought."),
       "truncated": boolean("True when the text was cut. show_thought returns all of it."),
       "image_match": string("The part of the image's text that matched."),
       "image_text": string("The text read from the image."),
       "image_text_pending": boolean("True while the image's text is still being read."),
-    ], required: ["id", "created", "cleared", "kind", "file", "version"])
+    ], required: ["id", "created", "cleared", "kind", "file", "labels", "version"])
 
   private static let page = output(
     [

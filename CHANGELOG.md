@@ -2,6 +2,17 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## Unreleased
+
+### Added
+
+- Labels: make your own, give them to thoughts as you save or later, and pick one in the strip to see only those thoughts.
+- When the label strip has more labels than fit, a +N button stays at its right edge and opens a menu of every label with its thought count. The mouse wheel scrolls the strip sideways.
+
+### Changed
+
+- After this update, search reads the text in your screenshots again once, so screenshot text may take a moment to show up in results.
+
 ## 1.3.0 (2026-12-07)
 
 ### Added

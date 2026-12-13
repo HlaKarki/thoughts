@@ -13,22 +13,31 @@ struct ActionBarLayoutTests {
     let inputIsEmpty: Bool
     let width: CGFloat
     let hints: [[String]]
+    var suggestion = false
+    var hasAttachment = false
+    var hashtagInSearch = false
+    var labelSelected = false
     var testDescription: String { name }
   }
 
   nonisolated static let cases = [
     Case(
       name: "input with text and entries", focus: .input, hasEntries: true, inputIsEmpty: false,
-      width: 360, hints: [["Add", "↵"], ["Search", "⌘F"], ["Hide", "esc"]]),
+      width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Search", "⌘F"], ["Hide", "esc"]]),
     Case(
       name: "input with text and no entries", focus: .input, hasEntries: false,
-      inputIsEmpty: false, width: 360, hints: [["Add", "↵"], ["Hide", "esc"]]),
+      inputIsEmpty: false, width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Hide", "esc"]]),
+    Case(
+      name: "image attached", focus: .input, hasEntries: true, inputIsEmpty: false, width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Remove image", "esc"]], hasAttachment: true),
     Case(
       name: "empty input with entries", focus: .input, hasEntries: true, inputIsEmpty: true,
-      width: 360, hints: [["Select", "↑"], ["Paste", "⌘V"], ["Search", "⌘F"], ["Hide", "esc"]]),
+      width: 360, hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Hide", "esc"]]),
     Case(
       name: "empty input and no entries", focus: .input, hasEntries: false, inputIsEmpty: true,
-      width: 360, hints: [["Paste", "⌘V"], ["Hide", "esc"]]),
+      width: 360, hints: [["Label", "⌘L"], ["Hide", "esc"]]),
     Case(
       name: "list", focus: .list, hasEntries: true, inputIsEmpty: true, width: 620,
       hints: [
@@ -41,8 +50,45 @@ struct ActionBarLayoutTests {
       name: "menu", focus: .menu, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Run", "↵"], ["Close", "esc"]]),
     Case(
+      name: "picker", focus: .picker, hasEntries: true, inputIsEmpty: true, width: 360,
+      hints: [["Check", "↵"], ["Move", "↑↓"], ["Done", "esc"]]),
+    Case(
+      name: "label menu", focus: .labelMenu, hasEntries: true, inputIsEmpty: true, width: 360,
+      hints: [["Pick", "↵"], ["Move", "↑↓"], ["Close", "esc"]]),
+    Case(
       name: "search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Select", "↓"], ["Clear", "esc"]]),
+    Case(
+      name: "hashtag popup", focus: .input, hasEntries: true, inputIsEmpty: false, width: 360,
+      hints: [["Pick", "⇥"], ["Move", "↑↓"], ["Save as typed", "↵"]], suggestion: true),
+    Case(
+      name: "hashtag popup over an attachment", focus: .input, hasEntries: true,
+      inputIsEmpty: false, width: 360,
+      hints: [["Pick", "⇥"], ["Move", "↑↓"], ["Save as typed", "↵"]], suggestion: true,
+      hasAttachment: true),
+    Case(
+      name: "hashtag in search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
+      hints: [["Pick", "⇥"], ["Results", "↵"], ["Clear", "esc"]], hashtagInSearch: true),
+    Case(
+      name: "hashtag in search with the input focused", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Clear", "esc"]],
+      hashtagInSearch: true),
+    Case(
+      name: "a label selected with the input focused", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["All", "esc"]],
+      labelSelected: true),
+    Case(
+      name: "hashtag in search over a selected label", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Label", "⌘L"], ["Search", "⌘F"], ["Clear", "esc"]],
+      hashtagInSearch: true, labelSelected: true),
+    Case(
+      name: "image attached over a selected label", focus: .input, hasEntries: true,
+      inputIsEmpty: false, width: 360,
+      hints: [["Add", "↵"], ["Label", "⌘L"], ["Remove image", "esc"]], hasAttachment: true,
+      labelSelected: true),
   ]
 
   static let hintSpacing = 14
@@ -51,7 +97,8 @@ struct ActionBarLayoutTests {
   func everyHintKeepsItsFullWidthWhenTheBarHasRoom(_ item: Case) throws {
     let bar = ActionBar(
       focus: item.focus, hasEntries: item.hasEntries, inputIsEmpty: item.inputIsEmpty,
-      hasAttachment: false)
+      hasAttachment: item.hasAttachment, suggestion: item.suggestion,
+      hashtagInSearch: item.hashtagInSearch, labelSelected: item.labelSelected)
     let actual = try Self.inkWidth(of: bar, width: item.width)
     let reference = HStack(spacing: CGFloat(Self.hintSpacing)) {
       ForEach(item.hints, id: \.self) { hint in

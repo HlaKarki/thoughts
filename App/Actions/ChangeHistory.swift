@@ -43,6 +43,8 @@ enum HistoryStep: Sendable {
   case restore([TrashedFile])
   case trash([URL])
   case amend([Reversal])
+  case amendEach([Reversal])
+  case folder([Reversal], restoring: StripOp)
 }
 
 enum HistoryDirection {
@@ -56,8 +58,11 @@ extension ThoughtActions {
   }
 
   func record(_ step: HistoryStep) {
-    if case .amend(let reversals) = step {
+    switch step {
+    case .amend(let reversals), .amendEach(let reversals), .folder(let reversals, _):
       for reversal in reversals { written[reversal.file] = reversal.version }
+    case .restore, .trash:
+      break
     }
     let grouping = !undoManager.isUndoing && !undoManager.isRedoing
     if grouping { undoManager.beginUndoGrouping() }
@@ -129,10 +134,55 @@ extension ThoughtActions {
         }
         record(.amend(zip(current, applied).map { $0.flipped(at: $1.version) }))
         list.reveal(applied.map { $0.file.lastPathComponent })
+      case .folder(let reversals, let restoring):
+        let current = reversals.map { reversal in
+          Reversal(
+            id: reversal.id, file: reversal.file,
+            version: written[reversal.file] ?? reversal.version,
+            applied: reversal.current, previous: reversal.restore)
+        }
+        let outcome = try store.amendEach(current.map(\.amendment))
+        let landed = Dictionary(
+          outcome.applied.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let flipped = current.compactMap { reversal in
+          landed[reversal.id].map { reversal.flipped(at: $0.version) }
+        }
+        let inverse = list.strip.perform(restoring)
+        record(.folder(flipped, restoring: inverse))
+        let names = outcome.applied.map { $0.file.lastPathComponent }
+        list.strip.holdVisible(names)
+        list.replace(outcome.applied)
+        list.reveal(names)
+        if !outcome.skipped.isEmpty { list.tell(Self.skipLine(outcome.skipped.count)) }
+      case .amendEach(let reversals):
+        let current = reversals.map { reversal in
+          Reversal(
+            id: reversal.id, file: reversal.file,
+            version: written[reversal.file] ?? reversal.version,
+            applied: reversal.current, previous: reversal.restore)
+        }
+        let outcome = try store.amendEach(current.map(\.amendment))
+        let landed = Dictionary(
+          outcome.applied.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let flipped = current.compactMap { reversal in
+          landed[reversal.id].map { reversal.flipped(at: $0.version) }
+        }
+        if !flipped.isEmpty { record(.amendEach(flipped)) }
+        let names = outcome.applied.map { $0.file.lastPathComponent }
+        list.strip.holdVisible(names)
+        list.replace(outcome.applied)
+        list.reveal(names)
+        if !outcome.skipped.isEmpty { list.tell(Self.skipLine(outcome.skipped.count)) }
       }
     } catch {
       list.tell(Self.reason(for: error))
     }
+  }
+
+  static func skipLine(_ count: Int) -> String {
+    count == 1
+      ? String(localized: "Skipped 1 thought that changed on disk")
+      : String(localized: "Skipped \(count) thoughts that changed on disk")
   }
 
   static func reason(for error: any Error) -> String {
