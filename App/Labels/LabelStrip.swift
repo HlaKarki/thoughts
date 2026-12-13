@@ -14,6 +14,7 @@ struct LabelStrip: View {
   var onRename: (String) -> Void = { _ in }
   var onDelete: (String) -> Void = { _ in }
   var onOpenMenu: () -> Void = {}
+  var isMenuOpen = false
   @State private var scroll = StripScroll()
   @State private var frames: [String: CGRect] = [:]
   @State private var dragging: String?
@@ -97,7 +98,7 @@ struct LabelStrip: View {
       .background { StripWheel() }
       .overlay(alignment: .trailing) {
         if scroll.overflows {
-          StripPin(count: hiddenCount, width: pinWidth, onOpen: onOpenMenu)
+          StripPin(count: hiddenCount, width: pinWidth, isOpen: isMenuOpen, onOpen: onOpenMenu)
         }
       }
     }
@@ -171,8 +172,10 @@ enum StripOverflow {
 }
 
 struct StripPin: View {
+  @Environment(\.colorScheme) private var scheme
   let count: Int
   let width: CGFloat
+  let isOpen: Bool
   let onOpen: () -> Void
 
   static func width(forHiddenUpTo count: Int) -> CGFloat {
@@ -190,8 +193,9 @@ struct StripPin: View {
         StripChevron()
           .stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
           .frame(width: 8, height: 5)
+          .scaleEffect(y: isOpen ? -1 : 1)
       }
-      .foregroundStyle(StripTab.restingColor)
+      .foregroundStyle(isOpen ? StripTab.selectedColor(scheme) : StripTab.restingColor)
       .padding(.leading, 8)
       .padding(.trailing, 12)
       .frame(width: width, height: LabelStrip.height, alignment: .trailing)

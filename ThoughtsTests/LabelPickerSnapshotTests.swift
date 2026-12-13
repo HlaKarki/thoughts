@@ -14,10 +14,10 @@ struct LabelPickerSnapshotTests {
 
   static func cardHeight(rows: Int) -> CGFloat {
     let list = CGFloat(rows) * PopupMetrics.rowHeight
-    let field: CGFloat = 36
-    let separator: CGFloat = 1
+    let field: CGFloat = 28
+    let spacing: CGFloat = 6
     let padding: CGFloat = 12
-    return padding + list + separator + field
+    return padding + field + spacing + list
   }
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])

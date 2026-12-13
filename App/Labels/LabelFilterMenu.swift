@@ -10,21 +10,18 @@ struct LabelFilterMenu: View {
   var body: some View {
     let items = menu.items
     let highlight = menu.highlight
-    VStack(spacing: 0) {
-      LineField(
+    VStack(spacing: 6) {
+      PopupSearchField(
         text: $menu.query, placeholder: String(localized: "Find a label"),
         isFocused: list.focus == .labelMenu, onFocus: { list.fieldDidTakeFocus(.labelMenu) },
         make: { LabelMenuTextField() }
       )
-      .padding(.horizontal, 14)
-      .frame(height: 36)
-      Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
       Group {
         if items.isEmpty {
           Text("No label matches")
             .font(.system(size: 13))
             .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-            .padding(.horizontal, 8)
+            .padding(.leading, PopupMetrics.textInset)
             .frame(maxWidth: .infinity, minHeight: PopupMetrics.rowHeight, alignment: .leading)
         } else {
           PopupRows(rowCount: items.count, highlight: highlight) {
@@ -35,9 +32,9 @@ struct LabelFilterMenu: View {
           }
         }
       }
-      .padding(6)
     }
-    .popupCard()
+    .padding(6)
+    .popupCard(width: 212)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Label filter")
     .onAppear {
@@ -63,7 +60,7 @@ struct LabelFilterMenu: View {
           .font(.system(size: 11, weight: .semibold))
           .foregroundStyle(Color(nsColor: .labelColor))
           .opacity(item.isSelected ? 1 : 0)
-          .frame(width: LabelPicker.checkSlot)
+          .frame(width: PopupMetrics.checkSlot)
         Text(verbatim: item.name)
           .font(.system(size: 13))
           .foregroundStyle(Color(nsColor: .labelColor))

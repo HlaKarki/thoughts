@@ -2,8 +2,10 @@ import SwiftUI
 
 enum PopupMetrics {
   static let width: CGFloat = 236
-  static let rowHeight: CGFloat = 30
+  static let rowHeight: CGFloat = 26
   static let leading: CGFloat = 12
+  static let checkSlot: CGFloat = 14
+  static let textInset: CGFloat = 8 + checkSlot + 8
   static let bottom: CGFloat = 122
   static let maxRows = 8
   static let fade: CGFloat = 12
@@ -56,17 +58,19 @@ struct PopupRows<Content: View>: View {
 
 struct PopupCard: ViewModifier {
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.displayScale) private var displayScale
+  let width: CGFloat
 
   func body(content: Content) -> some View {
     content
-      .frame(width: PopupMetrics.width)
-      .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .frame(width: width)
+      .background(fill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
       .overlay {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        RoundedRectangle(cornerRadius: 13, style: .continuous)
+          .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1 / displayScale)
       }
       .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-      .shadow(color: .black.opacity(0.16), radius: 15, y: 10)
+      .shadow(color: .black.opacity(0.20), radius: 18, y: 16)
   }
 
   private var fill: Color {
@@ -75,5 +79,31 @@ struct PopupCard: ViewModifier {
 }
 
 extension View {
-  func popupCard() -> some View { modifier(PopupCard()) }
+  func popupCard(width: CGFloat = PopupMetrics.width) -> some View {
+    modifier(PopupCard(width: width))
+  }
+}
+
+struct PopupSearchField: View {
+  @Binding var text: String
+  let placeholder: String
+  let isFocused: Bool
+  let onFocus: () -> Bool
+  let make: () -> FocusableTextField
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+        .frame(width: PopupMetrics.checkSlot)
+        .accessibilityHidden(true)
+      LineField(
+        text: $text, placeholder: placeholder, isFocused: isFocused, onFocus: onFocus, make: make)
+    }
+    .padding(.horizontal, 8)
+    .frame(height: 28)
+    .background(
+      Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+  }
 }

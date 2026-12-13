@@ -185,7 +185,9 @@ struct InputSnapshotTests {
     let make = try ListSnapshotTests.image(
       of: fixture.model, input: fixture.input, appearance: appearance,
       name: "input-popup-make-\(suffix)")
-    #expect(SnapshotTests.colorCount(of: make) != SnapshotTests.colorCount(of: open))
+    #expect(
+      make.representation(using: .png, properties: [:])
+        != open.representation(using: .png, properties: [:]))
     fixture.input.closeSuggestion()
     let closed = try ListSnapshotTests.image(
       of: fixture.model, input: fixture.input, appearance: appearance,

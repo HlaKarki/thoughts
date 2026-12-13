@@ -159,7 +159,8 @@ struct PanelRootView: View {
       LabelStrip(
         strip: list.strip, onPick: { list.pick($0, $1) },
         onRename: { list.perform(.renameLabel($0)) },
-        onDelete: { list.perform(.deleteLabel($0)) }, onOpenMenu: { list.openLabelMenu() }
+        onDelete: { list.perform(.deleteLabel($0)) }, onOpenMenu: { list.openLabelMenu() },
+        isMenuOpen: list.isLabelMenuOpen
       )
       .onGeometryChange(for: CGFloat.self) {
         $0.frame(in: .named(Self.space)).maxY

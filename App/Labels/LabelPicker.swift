@@ -6,20 +6,15 @@ struct LabelPicker: View {
   @Bindable var list: ListModel
   @Bindable var picker: LabelPickerModel
 
-  static let checkSlot: CGFloat = 14
-
   var body: some View {
     let items = picker.items
     let highlight = picker.highlight
-    VStack(spacing: 0) {
-      LineField(
+    VStack(spacing: 6) {
+      PopupSearchField(
         text: $picker.query, placeholder: String(localized: "Find or make a label"),
         isFocused: list.focus == .picker, onFocus: { list.fieldDidTakeFocus(.picker) },
         make: { PickerTextField() }
       )
-      .padding(.horizontal, 14)
-      .frame(height: 36)
-      Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
       Group {
         if items.isEmpty {
           Text(verbatim: emptyText)
@@ -27,7 +22,7 @@ struct LabelPicker: View {
             .foregroundStyle(
               Color(nsColor: picker.problem == nil ? .tertiaryLabelColor : .secondaryLabelColor)
             )
-            .padding(.horizontal, 8)
+            .padding(.leading, PopupMetrics.textInset)
             .frame(maxWidth: .infinity, minHeight: PopupMetrics.rowHeight, alignment: .leading)
         } else {
           PopupRows(rowCount: items.count, highlight: highlight) {
@@ -38,8 +33,8 @@ struct LabelPicker: View {
           }
         }
       }
-      .padding(6)
     }
+    .padding(6)
     .popupCard()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Labels")
@@ -56,7 +51,7 @@ struct LabelPicker: View {
     } label: {
       HStack(spacing: 8) {
         check(item.state)
-          .frame(width: Self.checkSlot)
+          .frame(width: PopupMetrics.checkSlot)
         Text(verbatim: title(of: item))
           .font(.system(size: 13))
           .foregroundStyle(Color(nsColor: .labelColor))
