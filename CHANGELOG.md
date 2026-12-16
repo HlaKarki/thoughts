@@ -2,6 +2,12 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## Unreleased
+
+### Fixed
+
+- A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.
+
 ## 1.4.0 (2026-12-13)
 
 ### Added

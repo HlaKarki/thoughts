@@ -262,6 +262,69 @@ struct PanelReportTests {
     }
   }
 
+  enum Arrival: CaseIterable {
+    case typed
+    case typedWithLabel
+    case external
+    case externalWithLabel
+    case externalImage
+  }
+
+  @Test(arguments: Arrival.allCases)
+  func aNewThoughtLandsWithItsWholeRowInView(_ arrival: Arrival) async throws {
+    try await PanelHarness.run { harness in
+      try harness.fixture.addText("older", daysAgo: 50, tags: ["work"])
+      for number in 1...40 {
+        try harness.fixture.addText("thought \(number)", daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the show")
+      switch arrival {
+      case .typed, .typedWithLabel:
+        if arrival == .typedWithLabel { harness.input.pick("work") }
+        await harness.type("the newest")
+        await harness.press(.returnKey)
+        await harness.submitted()
+        try harness.fixture.deliver()
+      case .external, .externalWithLabel:
+        try harness.fixture.addText(
+          "the newest", daysAgo: 0, tags: arrival == .externalWithLabel ? ["work"] : [])
+        try harness.fixture.deliver()
+      case .externalImage:
+        try harness.fixture.addScreenshot(note: "", daysAgo: 0)
+        try harness.fixture.deliver()
+      }
+      await harness.settle("after the add")
+      #expect(harness.list.visible.count == 42)
+      #expect(harness.list.addedCount == 1)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the add")
+    }
+  }
+
+  @Test func aNewThoughtBringsAListScrolledUpBackToItsBottom() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...40 {
+        try harness.fixture.addText("thought \(number)", daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      let document = try #require(list.documentView)
+      let top =
+        document.isFlipped ? document.bounds.minY : document.bounds.maxY - list.contentSize.height
+      list.contentView.scroll(to: NSPoint(x: 0, y: top))
+      list.reflectScrolledClipView(list.contentView)
+      await harness.settle("after scrolling up")
+      #expect(try #require(harness.bottomGap(of: list)) > 400, "\(harness.scrollReport(list))")
+      try harness.fixture.addText("the newest", daysAgo: 0, tags: ["work"])
+      try harness.fixture.deliver()
+      await harness.settle("after the add")
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the add")
+    }
+  }
+
   @Test func theFirstSummonOfAPanelNeverLaidOutFocusesTheInput() async throws {
     try await PanelHarness.run(laidOut: false) { harness in
       try harness.seed(["one", "two"])
