@@ -12,6 +12,9 @@ final class FakeSystem {
   var picks: [URL?] = []
   var opens = true
   var handles = true
+  var missingApps: Set<String> = []
+  var appLocations: [String: URL] = [:]
+  private(set) var openedFiles: [(file: URL, app: URL)] = []
   private(set) var requested = 0
   private(set) var opened: [URL] = []
   private(set) var revealed: [URL] = []
@@ -28,6 +31,14 @@ final class FakeSystem {
         return self.opens
       },
       appHandles: { _ in self.handles },
+      application: { id in
+        guard !self.missingApps.contains(id) else { return nil }
+        return self.appLocations[id] ?? URL(fileURLWithPath: "/example/Apps/\(id).app")
+      },
+      openFile: { file, app in
+        self.openedFiles.append((file, app))
+        return self.opens
+      },
       reveal: { self.revealed.append($0) },
       pasteboardAccess: { self.access },
       chooseFolder: { _, _ in self.picks.isEmpty ? nil : self.picks.removeFirst() },
@@ -179,13 +190,15 @@ enum SettingsFixtures {
     system: FakeSystem, preferences: Preferences, login: FakeLogin = FakeLogin(),
     mover: StorageMover = mover(), pasteboard: PasteboardWriter? = nil,
     adminShell: AdminShell = AdminShell { _ in }, bundle: URL = bundle, helper: URL = helper,
-    searchFolders: [URL] = [home.appendingPathComponent("bin", isDirectory: true)]
+    searchFolders: [URL] = [home.appendingPathComponent("bin", isDirectory: true)],
+    bundleFolder: URL = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "thoughts.tests.mcpb.\(UUID().uuidString)", isDirectory: true)
   ) throws -> SettingsModel {
     SettingsModel(
       preferences: preferences, services: system.services, login: login.control, storage: mover,
       pasteboard: pasteboard ?? PasteboardWriter(pasteboard: Throwaway.pasteboard()),
       adminShell: adminShell, bundle: bundle, helper: helper, serverName: "thoughts",
-      searchFolders: searchFolders,
+      version: "1.4.0", bundleFolder: bundleFolder, searchFolders: searchFolders,
       screenshots: try screenshots(), home: home)
   }
 }

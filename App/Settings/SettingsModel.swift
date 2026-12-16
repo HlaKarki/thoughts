@@ -19,7 +19,8 @@ final class SettingsModel {
   private(set) var isInstallingCommandLine = false
   private(set) var copied: Agent?
   private(set) var openFailed: Agent?
-  private(set) var openable: Set<Agent> = []
+  private(set) var missing: Set<Agent> = []
+  private(set) var outdated: Set<Agent> = []
   var selectedFolder: URL?
   @ObservationIgnored private let services: SystemServices
   @ObservationIgnored private let login: LoginControl
@@ -30,6 +31,8 @@ final class SettingsModel {
   @ObservationIgnored private let helper: URL
   let isTranslocated: Bool
   @ObservationIgnored private let serverName: String
+  @ObservationIgnored private let version: String
+  @ObservationIgnored private let bundleFolder: URL
   @ObservationIgnored private let searchFolders: [URL]
   @ObservationIgnored private var copyGeneration = 0
   @ObservationIgnored var onStorageRepointed: @MainActor () -> Void = {}
@@ -46,6 +49,10 @@ final class SettingsModel {
     bundle: URL = Bundle.main.bundleURL,
     helper: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/thoughts"),
     serverName: String = AgentSetup.serverName(bundleIdentifier: Bundle.main.bundleIdentifier),
+    version: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+      as? String ?? "1.0.0",
+    bundleFolder: URL = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "Thoughts", isDirectory: true),
     searchFolders: [URL] = CommandLineLink.searchFolders,
     screenshots: ScreenshotLocation = ScreenshotLocation(),
     home: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -60,6 +67,8 @@ final class SettingsModel {
     self.helper = helper
     isTranslocated = AgentSetup.isTranslocated(bundle)
     self.serverName = serverName
+    self.version = version
+    self.bundleFolder = bundleFolder
     self.searchFolders = searchFolders
     self.home = home
     loginStatus = login.status()
@@ -68,7 +77,7 @@ final class SettingsModel {
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
     storageMissing = !storage.exists(storageFolder)
-    readOpenable()
+    readAgents()
   }
 
   var storageText: String { PathText.abbreviated(storageFolder, home: home) }
@@ -89,28 +98,60 @@ final class SettingsModel {
       helper: helper, commandName: serverName, searchFolders: searchFolders)
     commandLineError = nil
     openFailed = nil
-    readOpenable()
+    readAgents()
     readStorage()
   }
 
-  private func readOpenable() {
-    openable = Set(
-      setups.compactMap { setup in
-        guard case .open(let url) = setup.action, services.appHandles(url) else { return nil }
-        return setup.agent
-      })
+  private var catalog: [AgentSetup] {
+    AgentSetup.setups(helper: helper, serverName: serverName, version: version)
+  }
+
+  private func readAgents() {
+    var missing = Set<Agent>()
+    var outdated = Set<Agent>()
+    for setup in catalog {
+      let agent = setup.agent
+      let app = agent.bundleIdentifier.flatMap { services.application($0) }
+      if agent.bundleIdentifier != nil, app == nil { missing.insert(agent) }
+      if case .open(let url) = setup.action, !services.appHandles(url) { missing.insert(agent) }
+      if let app, let floor = agent.minimumVersion, let found = AppVersion.read(app),
+        AppVersion.isBefore(found, floor)
+      {
+        outdated.insert(agent)
+      }
+    }
+    self.missing = missing
+    self.outdated = outdated
   }
 
   var setups: [AgentSetup] {
-    isTranslocated ? [] : AgentSetup.setups(helper: helper, serverName: serverName)
+    guard !isTranslocated else { return [] }
+    let rows = catalog.filter { $0.agent != .other }
+    return rows.filter { !missing.contains($0.agent) } + rows.filter { missing.contains($0.agent) }
+      + catalog.filter { $0.agent == .other }
+  }
+
+  var folderIsOutOfDuetReach: Bool {
+    let library = home.appendingPathComponent("Library", isDirectory: true)
+      .resolvingSymlinksInPath().standardized.path
+    let folder = storageFolder.resolvingSymlinksInPath().standardized.path
+    return folder == library || folder.hasPrefix(library + "/")
   }
 
   func copySetup(_ setup: AgentSetup) {
     guard case .copy(let text) = setup.action else { return }
+    copy(text, for: setup.agent)
+  }
+
+  func copyStoragePath() {
+    copy(storageFolder.path, for: .claudeDuet)
+  }
+
+  private func copy(_ text: String, for agent: Agent) {
     pasteboard.write(text: text)
     copyGeneration += 1
     let generation = copyGeneration
-    copied = setup.agent
+    copied = agent
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(2))
       guard let self, copyGeneration == generation else { return }
@@ -121,6 +162,24 @@ final class SettingsModel {
   func openSetup(_ setup: AgentSetup) {
     guard case .open(let url) = setup.action else { return }
     openFailed = services.open(url) ? nil : setup.agent
+  }
+
+  func installSetup(_ setup: AgentSetup) async {
+    guard case .install(let bundle) = setup.action,
+      let app = setup.agent.bundleIdentifier.flatMap({ services.application($0) })
+    else {
+      openFailed = setup.agent
+      return
+    }
+    let file = bundleFolder.appendingPathComponent(bundle.fileName)
+    do {
+      try FileManager.default.createDirectory(at: bundleFolder, withIntermediateDirectories: true)
+      try bundle.archive.write(to: file, options: .atomic)
+    } catch {
+      openFailed = setup.agent
+      return
+    }
+    openFailed = await services.openFile(file, app) ? nil : setup.agent
   }
 
   func installCommandLine() async {

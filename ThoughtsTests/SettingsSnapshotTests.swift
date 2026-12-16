@@ -131,7 +131,7 @@ struct SettingsSnapshotTests {
       ),
       (
         "settings-agents",
-        AnyView(SettingsGroup(title: "Agents") { AgentsSection(model: model) }), 340
+        AnyView(SettingsGroup(title: "Agents") { AgentsSection(model: model) }), 640
       ),
     ]
     for (name, view, height) in sections {
@@ -143,16 +143,24 @@ struct SettingsSnapshotTests {
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
   func agentsStates(_ appearance: NSAppearance.Name) throws {
+    let lmStudio = try AgentSetupTests.app("0.3.2")
+    defer { try? FileManager.default.removeItem(at: lmStudio.deletingLastPathComponent()) }
     let system = FakeSystem()
-    system.handles = false
+    system.missingApps = ["com.anthropic.claudefordesktop", "dev.zed.Zed"]
+    system.appLocations["ai.elementlabs.lmstudio"] = lmStudio
+    system.opens = false
+    let iCloud = SettingsFixtures.home.appendingPathComponent(
+      "Library/Mobile Documents/com~apple~CloudDocs/Thoughts", isDirectory: true)
     let model = try SettingsFixtures.settings(
-      system: system, preferences: SettingsFixtures.preferences())
+      system: system, preferences: SettingsFixtures.preferences(),
+      mover: SettingsFixtures.mover(folder: iCloud))
     model.copySetup(try #require(model.setups.first))
+    model.openSetup(try #require(model.setups.first { $0.agent == .cursor }))
     try Self.check(
       SettingsGroup(title: "Agents") { AgentsSection(model: model) }
         .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width - 22 + 22, height: 340), appearance: appearance,
-      name: "settings-agents-not-installed")
+      size: CGSize(width: SettingsView.size.width, height: 700), appearance: appearance,
+      name: "settings-agents-states")
   }
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])

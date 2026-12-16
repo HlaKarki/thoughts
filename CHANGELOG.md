@@ -8,6 +8,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 - In the list, ⌘X cuts the selected thoughts: it copies them like ⌘C and moves them to the Trash, and ⌘Z puts them back. Cut is also in the ⌘K menu.
 - In the list, ⌘A selects every thought shown.
+- In Settings, Agents can now connect Claude Desktop, LM Studio, Zed and OpenCode, and shows how to let Claude Duet read your thoughts folder. Apps you don't have move to the bottom of the list.
 
 ### Fixed
 

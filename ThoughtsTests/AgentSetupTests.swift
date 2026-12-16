@@ -46,17 +46,30 @@ struct AgentSetupTests {
   }
 
   @Test func shellCommandsQuoteAHelperPathWithASpace() throws {
-    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts")
+    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts", version: "1.4.0")
     let helper = "'/Applications/Thoughts Dev.app/Contents/Helpers/thoughts'"
     #expect(
       try Self.text(Self.setup(.claudeCode, in: setups))
         == "claude mcp add thoughts -- \(helper) mcp")
     #expect(
       try Self.text(Self.setup(.codex, in: setups)) == "codex mcp add thoughts -- \(helper) mcp")
+    #expect(
+      try Self.text(Self.setup(.openCode, in: setups))
+        == "opencode mcp add --global thoughts -- \(helper) mcp")
+  }
+
+  @Test func theCatalogListsEveryAgentWithOtherAppsLast() throws {
+    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts", version: "1.4.0")
+    #expect(
+      setups.map(\.agent) == [
+        .claudeCode, .codex, .claudeDesktop, .cursor, .vsCode, .lmStudio, .zed, .openCode,
+        .claudeDuet, .other,
+      ])
+    #expect(try Self.setup(.claudeDuet, in: setups).action == .folder)
   }
 
   @Test func theInstallLinksCarryTheSameCommandAndArgs() throws {
-    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts")
+    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts", version: "1.4.0")
     let expected = Config(name: nil, command: Self.spaced.path, args: ["mcp"])
 
     let cursor = try Self.link(Self.setup(.cursor, in: setups))
@@ -76,20 +89,118 @@ struct AgentSetupTests {
     let payload = try #require(String(vsCode.dropFirst(prefix.count)).removingPercentEncoding)
     let config = try JSONDecoder().decode(Config.self, from: Data(payload.utf8))
     #expect(config == Config(name: "thoughts", command: Self.spaced.path, args: ["mcp"]))
+
+    let lmStudio = try Self.link(Self.setup(.lmStudio, in: setups))
+    let studio = try #require(URLComponents(url: lmStudio, resolvingAgainstBaseURL: false))
+    #expect(lmStudio.scheme == "lmstudio")
+    #expect(studio.host == "add_mcp")
+    #expect(studio.queryItems?.first { $0.name == "name" }?.value == "thoughts")
+    let studioConfig = try #require(studio.queryItems?.first { $0.name == "config" }?.value)
+    let studioDecoded = try JSONDecoder().decode(
+      Config.self, from: try #require(Data(base64Encoded: studioConfig)))
+    #expect(studioDecoded == expected)
+  }
+
+  struct Manifest: Decodable {
+    struct Author: Decodable { let name: String }
+    struct MCPConfig: Decodable {
+      let command: String
+      let args: [String]
+    }
+    struct Server: Decodable {
+      let type: String
+      let entryPoint: String
+      let mcpConfig: MCPConfig
+    }
+    let manifestVersion: String
+    let name: String
+    let displayName: String
+    let version: String
+    let description: String
+    let author: Author
+    let server: Server
+  }
+
+  static func unzip(_ archive: Data, _ arguments: String...) throws -> (Int32, Data) {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("bundle.mcpb")
+    try archive.write(to: file)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+    process.arguments = arguments + [file.path]
+    let output = Pipe()
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return (process.terminationStatus, data)
+  }
+
+  static func manifest(_ archive: Data) throws -> Manifest {
+    let (status, listing) = try Self.unzip(archive, "-Z1")
+    #expect(status == 0)
+    #expect(String(decoding: listing, as: UTF8.self) == "manifest.json\n")
+    #expect(try Self.unzip(archive, "-tq").0 == 0)
+    let (read, json) = try Self.unzip(archive, "-p")
+    #expect(read == 0)
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    return try decoder.decode(Manifest.self, from: json)
+  }
+
+  @Test func theClaudeDesktopBundleIsAZipWhoseManifestRunsTheInstalledHelper() throws {
+    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts", version: "1.4.0")
+    guard case .install(let bundle) = try Self.setup(.claudeDesktop, in: setups).action else {
+      Issue.record("Expected an install action")
+      return
+    }
+    #expect(bundle.fileName == "thoughts.mcpb")
+    let manifest = try Self.manifest(bundle.archive)
+    #expect(manifest.manifestVersion == "0.3")
+    #expect(manifest.name == "thoughts")
+    #expect(manifest.displayName == "Thoughts")
+    #expect(manifest.version == "1.4.0")
+    #expect(!manifest.description.isEmpty)
+    #expect(manifest.author.name == "Hla Htun")
+    #expect(manifest.server.type == "binary")
+    #expect(manifest.server.entryPoint == Self.spaced.path)
+    #expect(manifest.server.mcpConfig.command == Self.spaced.path)
+    #expect(manifest.server.mcpConfig.args == ["mcp"])
+
+    let debug = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts-dev", version: "1.5.0")
+    guard case .install(let dev) = try Self.setup(.claudeDesktop, in: debug).action else {
+      Issue.record("Expected an install action")
+      return
+    }
+    #expect(dev.fileName == "thoughts-dev.mcpb")
+    let devManifest = try Self.manifest(dev.archive)
+    #expect(devManifest.name == "thoughts-dev")
+    #expect(devManifest.displayName == "Thoughts Dev")
   }
 
   @Test func theOtherAppsJSONIsValidAndNamesTheServer() throws {
-    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts")
+    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts", version: "1.4.0")
     let text = try Self.text(Self.setup(.other, in: setups))
     struct Wrapper: Decodable { let mcpServers: [String: Config] }
     let wrapper = try JSONDecoder().decode(Wrapper.self, from: Data(text.utf8))
     #expect(wrapper.mcpServers["thoughts"]?.command == Self.spaced.path)
+
+    let zed = try Self.text(Self.setup(.zed, in: setups))
+    struct Zed: Decodable {
+      enum CodingKeys: String, CodingKey { case servers = "context_servers" }
+      let servers: [String: Config]
+    }
+    let servers = try JSONDecoder().decode(Zed.self, from: Data(zed.utf8)).servers
+    #expect(servers["thoughts"] == Config(name: nil, command: Self.spaced.path, args: ["mcp"]))
   }
 
   @Test func theDebugBuildNamesItsServerAndCommandThoughtsDev() throws {
     #expect(AgentSetup.serverName(bundleIdentifier: "dev.hla.thoughts.debug") == "thoughts-dev")
     #expect(AgentSetup.serverName(bundleIdentifier: "dev.hla.thoughts") == "thoughts")
-    let setups = AgentSetup.setups(helper: Self.spaced, serverName: "thoughts-dev")
+    let setups = AgentSetup.setups(
+      helper: Self.spaced, serverName: "thoughts-dev", version: "1.4.0")
     #expect(
       try Self.text(Self.setup(.claudeCode, in: setups)).hasPrefix("claude mcp add thoughts-dev "))
     let command = CommandLineLink.command(helper: Self.spaced, commandName: "thoughts-dev")
@@ -141,7 +252,7 @@ struct AgentSetupTests {
 
   @Test func quotingEscapesAnApostrophe() {
     let helper = URL(fileURLWithPath: "/tmp/O'Brien/Thoughts.app/Contents/Helpers/thoughts")
-    let setups = AgentSetup.setups(helper: helper, serverName: "thoughts")
+    let setups = AgentSetup.setups(helper: helper, serverName: "thoughts", version: "1.4.0")
     #expect(
       setups.first.flatMap { try? Self.text($0) }
         == "claude mcp add thoughts -- '/tmp/O'\\''Brien/Thoughts.app/Contents/Helpers/thoughts' mcp"
@@ -223,6 +334,124 @@ struct AgentSetupTests {
     #expect(board.string(forType: .string) == (try Self.text(setup)))
     #expect(writer.ownChangeCounts.contains(board.changeCount))
     #expect(model.copied == .claudeCode)
+  }
+
+  static func app(_ version: String?) throws -> URL {
+    let app = try Self.folder().appendingPathComponent("LM Studio.app", isDirectory: true)
+    let contents = app.appendingPathComponent("Contents", isDirectory: true)
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    var info: [String: Any] = ["CFBundleIdentifier": "ai.elementlabs.lmstudio"]
+    if let version { info["CFBundleShortVersionString"] = version }
+    let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    try data.write(to: contents.appendingPathComponent("Info.plist"))
+    return app
+  }
+
+  @Test func versionsCompareNumberByNumber() {
+    #expect(AppVersion.isBefore("0.3.2", "0.3.17"))
+    #expect(AppVersion.isBefore("0.3.9", "0.3.17"))
+    #expect(AppVersion.isBefore("0.3.16-beta.2", "0.3.17"))
+    #expect(!AppVersion.isBefore("0.3.17", "0.3.17"))
+    #expect(!AppVersion.isBefore("0.4", "0.3.17"))
+    #expect(!AppVersion.isBefore("1.0.0-beta", "0.3.17"))
+    #expect(!AppVersion.isBefore("", "0.3.17"))
+  }
+
+  @Test func rowsForMissingAppsMoveBelowTheRestWithOtherAppsLast() throws {
+    let system = FakeSystem()
+    system.missingApps = ["dev.zed.Zed", "com.anthropic.claudefordesktop"]
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences())
+    #expect(model.missing == [.zed, .claudeDesktop])
+    #expect(
+      model.setups.map(\.agent) == [
+        .claudeCode, .codex, .cursor, .vsCode, .lmStudio, .openCode, .claudeDuet,
+        .claudeDesktop, .zed, .other,
+      ])
+
+    system.missingApps = []
+    system.handles = false
+    model.refresh()
+    #expect(model.missing == [.cursor, .vsCode, .lmStudio])
+    #expect(model.setups.map(\.agent).suffix(4) == [.cursor, .vsCode, .lmStudio, .other])
+  }
+
+  @Test func anLMStudioOlderThanItsInstallLinkIsOutdated() throws {
+    let system = FakeSystem()
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences())
+    #expect(model.outdated.isEmpty)
+    let cases: [(String?, Bool)] = [
+      ("0.3.2", true), ("0.3.17", false), ("0.4.1", false), (nil, false),
+    ]
+    for (version, outdated) in cases {
+      let app = try Self.app(version)
+      defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+      system.appLocations["ai.elementlabs.lmstudio"] = app
+      model.refresh()
+      #expect(model.outdated.contains(.lmStudio) == outdated, "\(version ?? "no version")")
+      #expect(!model.missing.contains(.lmStudio))
+    }
+  }
+
+  @Test func addToClaudeWritesTheBundleAndOpensItInClaude() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let bundles = folder.appendingPathComponent("Thoughts", isDirectory: true)
+    let claude = URL(fileURLWithPath: "/Applications/Claude.app")
+    let system = FakeSystem()
+    system.appLocations["com.anthropic.claudefordesktop"] = claude
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences(), bundleFolder: bundles)
+    let setup = try Self.setup(.claudeDesktop, in: model.setups)
+
+    await model.installSetup(setup)
+    let file = bundles.appendingPathComponent("thoughts.mcpb")
+    #expect(system.openedFiles.map(\.file.path) == [file.path])
+    #expect(system.openedFiles.map(\.app) == [claude])
+    #expect(model.openFailed == nil)
+    let manifest = try Self.manifest(Data(contentsOf: file))
+    #expect(manifest.server.entryPoint == SettingsFixtures.helper.path)
+
+    system.opens = false
+    await model.installSetup(setup)
+    #expect(model.openFailed == .claudeDesktop)
+
+    system.opens = true
+    model.refresh()
+    #expect(model.openFailed == nil)
+    try FileManager.default.removeItem(at: bundles)
+    try Data().write(to: bundles)
+    await model.installSetup(setup)
+    #expect(model.openFailed == .claudeDesktop)
+    #expect(system.openedFiles.count == 2)
+  }
+
+  @Test func theClaudeDuetRowCopiesTheFolderPathAndWarnsInsideLibrary() throws {
+    let board = Throwaway.pasteboard()
+    let writer = PasteboardWriter(pasteboard: board)
+    let pictures = SettingsFixtures.home.appendingPathComponent(
+      "Pictures/Thoughts", isDirectory: true)
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences(),
+      mover: SettingsFixtures.mover(folder: pictures), pasteboard: writer)
+    model.copyStoragePath()
+    #expect(board.string(forType: .string) == pictures.path)
+    #expect(writer.ownChangeCounts.contains(board.changeCount))
+    #expect(model.copied == .claudeDuet)
+    #expect(!model.folderIsOutOfDuetReach)
+
+    let cases = [
+      ("Library/Mobile Documents/com~apple~CloudDocs/Thoughts", true), ("Library", true),
+      ("LibraryNotes/Thoughts", false),
+    ]
+    for (path, outside) in cases {
+      let folder = SettingsFixtures.home.appendingPathComponent(path, isDirectory: true)
+      let moved = try SettingsFixtures.settings(
+        system: FakeSystem(), preferences: SettingsFixtures.preferences(),
+        mover: SettingsFixtures.mover(folder: folder))
+      #expect(moved.folderIsOutOfDuetReach == outside, "\(path)")
+    }
   }
 
   @Test func aLinkThatFailsToOpenNamesTheApp() throws {

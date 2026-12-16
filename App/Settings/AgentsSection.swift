@@ -80,37 +80,69 @@ private struct AgentRow: View {
   let model: SettingsModel
   let setup: AgentSetup
 
-  private var isOpen: Bool {
-    if case .open = setup.action { return true }
-    return false
-  }
+  private var isMissing: Bool { model.missing.contains(setup.agent) }
 
-  private var available: Bool { !isOpen || model.openable.contains(setup.agent) }
+  private var isOutdated: Bool { model.outdated.contains(setup.agent) }
+
+  private var available: Bool { !setup.action.needsApp || (!isMissing && !isOutdated) }
 
   private var buttonTitle: LocalizedStringKey {
     switch setup.agent {
-    case .claudeCode, .codex: "Copy command"
+    case .claudeCode, .codex, .openCode: "Copy command"
+    case .claudeDesktop: "Add to Claude"
     case .cursor: "Add to Cursor"
     case .vsCode: "Add to VS Code"
-    case .other: "Copy JSON"
+    case .lmStudio: "Add to LM Studio"
+    case .zed, .other: "Copy JSON"
+    case .claudeDuet: "Copy path"
     }
+  }
+
+  private var status: String? {
+    if isMissing { return String(localized: "Not installed") }
+    guard isOutdated, let floor = setup.agent.minimumVersion else { return nil }
+    return String(localized: "Needs \(setup.agent.name) \(floor) or later")
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       SettingsRow(title: LocalizedStringKey(setup.agent.name)) {
         HStack(spacing: 8) {
-          if !available {
-            Text("Not installed")
+          if let status {
+            Text(verbatim: status)
               .font(.system(size: 13))
               .foregroundStyle(Color(nsColor: .secondaryLabelColor))
           }
+          if setup.action == .folder {
+            Button("Show in Finder") { model.showStorageInFinder() }
+          }
           Button {
-            if isOpen { model.openSetup(setup) } else { model.copySetup(setup) }
+            perform()
           } label: {
             if model.copied == setup.agent { Text("Copied") } else { Text(buttonTitle) }
           }
           .disabled(!available)
+        }
+      }
+      if setup.action == .folder {
+        Text(
+          "In Claude Duet, open Settings, This Mac, and add this folder. Claude Duet can read your thoughts but not change them."
+        )
+        .font(.system(size: 12))
+        .lineSpacing(2)
+        .foregroundStyle(Color.helpGray)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12)
+        .padding(.bottom, model.folderIsOutOfDuetReach ? 6 : 12)
+        if model.folderIsOutOfDuetReach {
+          Text(
+            "Claude Duet can't read folders in iCloud Drive or Library. Move your thoughts folder in Storage first."
+          )
+          .font(.system(size: 11))
+          .foregroundStyle(Color(nsColor: .systemOrange))
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 12)
+          .padding(.bottom, 10)
         }
       }
       if model.openFailed == setup.agent {
@@ -120,6 +152,15 @@ private struct AgentRow: View {
           .padding(.horizontal, 12)
           .padding(.bottom, 10)
       }
+    }
+  }
+
+  private func perform() {
+    switch setup.action {
+    case .copy: model.copySetup(setup)
+    case .open: model.openSetup(setup)
+    case .install: Task { await model.installSetup(setup) }
+    case .folder: model.copyStoragePath()
     }
   }
 }
