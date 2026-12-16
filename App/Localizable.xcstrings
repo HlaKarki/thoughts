@@ -39,6 +39,8 @@
     "Close": {},
     "Continue": {},
     "Copied": {},
+    "Copied %lld thoughts and moved them to the Trash. Press ⌘Z to put them back.": {},
+    "Copied and moved to the Trash. Press ⌘Z to put it back.": {},
     "Copied the path": {},
     "Copied the paths": {},
     "Copy": {},

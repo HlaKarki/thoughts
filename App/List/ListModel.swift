@@ -510,6 +510,10 @@ final class ListModel {
       guard let newest = visible.last else { return }
       focus = .list
       selection = [newest.fileName]
+    case .selectAll:
+      guard !visible.isEmpty else { return }
+      focus = .list
+      selection = visible.map(\.fileName)
     case .focusSearch:
       isPreviewing = false
       focus = .search
@@ -1132,7 +1136,8 @@ final class ListModel {
 
   private static func needsStorage(_ command: KeyCommand) -> Bool {
     switch command {
-    case .edit, .saveEdit, .toggleDone, .copy, .copyPath, .preview, .openSource, .showInFinder,
+    case .edit, .saveEdit, .toggleDone, .copy, .cut, .copyPath, .preview, .openSource,
+      .showInFinder,
       .delete, .clearDone, .actionsMenu, .menuRun, .deleteLabel:
       true
     default:

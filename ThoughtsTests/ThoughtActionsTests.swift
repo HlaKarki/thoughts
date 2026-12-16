@@ -179,6 +179,62 @@ struct ThoughtActionsTests {
     #expect(trashed == [shot.file.lastPathComponent, image])
   }
 
+  @Test func cutCopiesLikeCopyThenMovesTheThoughtsToTheTrashUntilUndo() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    model.panelDidShow()
+    let older = try rig.fixture.addText("older", daysAgo: 4)
+    let text = try rig.fixture.addText("Ask the team", daysAgo: 3)
+    let shot = try rig.fixture.addScreenshot(note: "Reword", daysAgo: 2)
+    try rig.fixture.reload()
+    model.select(text.file.lastPathComponent, extend: false)
+    rig.actions.perform(.cut)
+    #expect(rig.board.string(forType: .string) == "Ask the team")
+    #expect(model.selection == [older.file.lastPathComponent])
+    await rig.actions.pending?.value
+    #expect(rig.trashed.all.map(\.lastPathComponent) == [text.file.lastPathComponent])
+    #expect(model.feedback?.text == "Copied and moved to the Trash. Press ⌘Z to put it back.")
+    rig.actions.undoManager.undo()
+    try rig.fixture.reload()
+    #expect(model.visible.count == 3)
+
+    model.select(shot.file.lastPathComponent, extend: false)
+    rig.actions.perform(.cut)
+    while rig.actions.busy > 0 { await rig.actions.pending?.value }
+    let image = try #require(rig.fixture.store.imageURL(of: shot))
+    #expect(rig.board.data(forType: .png) != nil)
+    #expect(rig.board.string(forType: .fileURL) == nil)
+    #expect(
+      Set(rig.trashed.all.dropFirst().map(\.lastPathComponent))
+        == [shot.file.lastPathComponent, image.lastPathComponent])
+
+    try rig.fixture.reload()
+    model.selection = model.visible.map(\.fileName)
+    rig.actions.perform(.cut)
+    #expect(rig.board.string(forType: .string) == "- older\n- Ask the team")
+    await rig.actions.pending?.value
+    #expect(
+      model.feedback?.text
+        == "Copied 2 thoughts and moved them to the Trash. Press ⌘Z to put them back.")
+  }
+
+  @Test func cutLeavesTheThoughtInPlaceWhenItsImageCannotBeCopied() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let shot = try rig.fixture.addScreenshot(note: "", daysAgo: 1)
+    try rig.fixture.reload()
+    let image = try #require(rig.fixture.store.imageURL(of: shot))
+    try Data("not an image".utf8).write(to: image)
+    model.select(shot.file.lastPathComponent, extend: false)
+    rig.actions.perform(.cut)
+    await rig.actions.pending?.value
+    #expect(rig.trashed.all.isEmpty)
+    #expect(model.feedback?.text == "That image file can't be read")
+    try rig.fixture.reload()
+    #expect(model.visible.map(\.fileName) == [shot.file.lastPathComponent])
+    #expect(!rig.actions.undoManager.canUndo)
+  }
+
   @Test func deletingTheLastThoughtReturnsToTheInput() async throws {
     let rig = try Self.rig()
     let only = try rig.fixture.addText("only", daysAgo: 1)

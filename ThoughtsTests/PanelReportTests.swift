@@ -7,6 +7,36 @@ import ThoughtsCore
 @MainActor
 @Suite(.serialized, .throwaway)
 struct PanelReportTests {
+  @Test func commandXCutsTheSelectedThoughtAndCommandZPutsItBack() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two", "three"])
+      try await harness.show()
+      await harness.press(.up)
+      let newest = try #require(harness.list.visible.last?.fileName)
+      #expect(harness.list.selection == [newest])
+      await harness.press(.character("x"), .command)
+      await harness.actions.pending?.value
+      #expect(harness.board.string(forType: .string) == "three")
+      #expect(harness.trash.all.map(\.lastPathComponent) == [newest])
+      await harness.press(.character("z"), .command)
+      try harness.fixture.reload()
+      #expect(harness.list.visible.map(\.fileName).last == newest)
+    }
+  }
+
+  @Test func commandASelectsEveryThoughtInTheList() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two", "three"])
+      try await harness.show()
+      await harness.press(.character("a"), .command)
+      #expect(harness.list.selection.isEmpty)
+      await harness.press(.up)
+      await harness.press(.character("a"), .command)
+      #expect(harness.list.selection == harness.list.visible.map(\.fileName))
+      #expect(harness.list.focus == .list)
+    }
+  }
+
   @Test func arrowKeysInTheActionsMenuMoveItsHighlightAndKeepTheSelection() async throws {
     try await PanelHarness.run { harness in
       try harness.seed(["one", "two", "three"])

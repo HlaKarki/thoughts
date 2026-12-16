@@ -160,6 +160,8 @@ enum KeyRouter {
     case (.space, []): .preview
     case (.delete, .command): .delete
     case (KeyEquivalent("c"), .command): .copy
+    case (KeyEquivalent("x"), .command): .cut
+    case (KeyEquivalent("a"), .command): .selectAll
     case (KeyEquivalent("c"), [.command, .shift]): .copyPath
     case (KeyEquivalent("o"), .command): .openSource
     case (KeyEquivalent("r"), .command): .showInFinder

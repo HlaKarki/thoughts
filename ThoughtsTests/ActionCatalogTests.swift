@@ -27,6 +27,7 @@ struct ActionCatalogTests {
     let items = ActionCatalog.items(for: [Self.thought()])
     #expect(Self.ids(ActionCatalog.filter(items, by: "FIND")) == ["showInFinder"])
     #expect(Self.ids(ActionCatalog.filter(items, by: "copy")) == ["copy", "copyPath"])
+    #expect(Self.ids(ActionCatalog.filter(items, by: "cut")) == ["cut"])
     #expect(ActionCatalog.filter(items, by: "").count == items.count)
     #expect(ActionCatalog.filter(items, by: "zzz").isEmpty)
   }
@@ -68,7 +69,7 @@ struct ActionCatalogTests {
     let items = ActionCatalog.items(for: [screenshot])
     #expect(
       Self.ids(items) == [
-        "copy", "copyPath", "edit", "toggleDone", "labels", "preview", "openSource",
+        "copy", "cut", "copyPath", "edit", "toggleDone", "labels", "preview", "openSource",
         "showInFinder", "delete",
       ])
     #expect(items.first?.title == "Copy")

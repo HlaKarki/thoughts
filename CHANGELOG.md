@@ -4,6 +4,11 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ## Unreleased
 
+### Added
+
+- In the list, ⌘X cuts the selected thoughts: it copies them like ⌘C and moves them to the Trash, and ⌘Z puts them back. Cut is also in the ⌘K menu.
+- In the list, ⌘A selects every thought shown.
+
 ### Fixed
 
 - A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.

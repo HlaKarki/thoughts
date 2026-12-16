@@ -33,11 +33,13 @@ enum KeyCommand: Equatable {
   case removeAttachment
   case move(Int)
   case extend(Int)
+  case selectAll
   case edit
   case saveEdit
   case cancelEdit
   case toggleDone
   case copy
+  case cut
   case copyPath
   case preview
   case openSource

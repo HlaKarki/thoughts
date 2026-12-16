@@ -46,7 +46,10 @@ enum ActionCatalog {
     let single = selection.count == 1
     let readable = thoughts.count == selection.count
     var items: [ActionItem] = []
-    if readable { items.append(copy()) }
+    if readable {
+      items.append(copy())
+      items.append(item("cut", String(localized: "Cut"), "⌘X", .cut))
+    }
     items.append(item("copyPath", String(localized: "Copy path"), "⇧⌘C", .copyPath))
     guard readable else {
       items.append(showInFinder)
