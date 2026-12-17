@@ -32,6 +32,7 @@
     "Choose a new folder for your thoughts": {},
     "Choose where thoughts are saved": {},
     "Claude Duet can't read folders in iCloud Drive or Library. Move your thoughts folder in Storage first.": {},
+    "Claude warns about every extension added from a file: it gets access to everything on your computer, and Anthropic hasn't verified its developer. The Thoughts extension only lets Claude list, add, search and edit your thoughts.": {},
     "Clear": {},
     "Clear done": {},
     "Clear search": {},

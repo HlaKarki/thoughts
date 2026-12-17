@@ -131,7 +131,7 @@ struct SettingsSnapshotTests {
       ),
       (
         "settings-agents",
-        AnyView(SettingsGroup(title: "Agents") { AgentsSection(model: model) }), 640
+        AnyView(SettingsGroup(title: "Agents") { AgentsSection(model: model) }), 700
       ),
     ]
     for (name, view, height) in sections {
@@ -159,7 +159,7 @@ struct SettingsSnapshotTests {
     try Self.check(
       SettingsGroup(title: "Agents") { AgentsSection(model: model) }
         .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width, height: 700), appearance: appearance,
+      size: CGSize(width: SettingsView.size.width, height: 720), appearance: appearance,
       name: "settings-agents-states")
   }
 
