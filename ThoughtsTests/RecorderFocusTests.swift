@@ -30,12 +30,29 @@ struct RecorderFocusTests {
 
   @Test(arguments: zip([false, true], ["After", "Before"]))
   func tabGoesToTheNextFieldAndShiftTabToTheOneBefore(shifted: Bool, neighbor: String) throws {
-    let host = NSHostingView(
-      rootView: VStack {
+    let window = try Self.windowAfterTabInTheShortcutField(
+      of: VStack {
         TextField("Before", text: .constant(""))
         ShortcutRecorder(for: .summon)
         TextField("After", text: .constant(""))
-      }.padding(20))
+      }, shifted: shifted)
+    let field = (window.firstResponder as? NSText)?.delegate as? NSTextField
+    #expect(field?.placeholderString == neighbor)
+    window.makeFirstResponder(nil)
+  }
+
+  @Test(arguments: [false, true])
+  func tabLeavesAShortcutFieldThatIsTheOnlyField(shifted: Bool) throws {
+    let window = try Self.windowAfterTabInTheShortcutField(
+      of: ShortcutRecorder(for: .summon), shifted: shifted)
+    #expect(window.firstResponder === window)
+    window.makeFirstResponder(nil)
+  }
+
+  private static func windowAfterTabInTheShortcutField(
+    of page: some View, shifted: Bool
+  ) throws -> NSWindow {
+    let host = NSHostingView(rootView: page.padding(20))
     let window = NSWindow(
       contentRect: CGRect(x: 0, y: 0, width: 200, height: 140), styleMask: [.titled],
       backing: .buffered, defer: false)
@@ -52,9 +69,7 @@ struct RecorderFocusTests {
         context: nil, characters: shifted ? "\u{19}" : "\t",
         charactersIgnoringModifiers: shifted ? "\u{19}" : "\t", isARepeat: false, keyCode: 48))
     NSApp.sendEvent(tab)
-    let field = (window.firstResponder as? NSText)?.delegate as? NSTextField
-    #expect(field?.placeholderString == neighbor)
-    window.makeFirstResponder(nil)
+    return window
   }
 
   private static func recorder(in view: NSView) -> KeyboardShortcuts.RecorderCocoa? {

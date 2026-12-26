@@ -40,6 +40,8 @@ struct ShortcutRecorder: NSViewRepresentable {
     case (.backTab, .shift): window.selectKeyView(preceding: recorder)
     default: return false
     }
+    let isOnlyStop = (window.firstResponder as? NSText)?.delegate === recorder
+    if isOnlyStop { window.makeFirstResponder(nil) }
     return true
   }
 
