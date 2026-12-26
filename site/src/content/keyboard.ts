@@ -44,11 +44,13 @@ export const keyboard: Keyboard = {
     title: 'With a thought selected',
     shortcuts: [
       { action: 'Move the selection', keys: ['↑', '↓'] },
+      { action: 'Select every thought shown', keys: ['⌘A'] },
       { action: 'Edit the text', keys: ['Return'] },
       { action: 'Mark it done or not done', keys: ['⌘Return'] },
       { action: 'Add or remove labels', keys: ['⌘L'] },
       { action: 'Preview the thought', keys: ['Space'] },
       { action: 'Copy the thought', keys: ['⌘C'] },
+      { action: 'Cut the thought', keys: ['⌘X'] },
       { action: 'Copy the file path', keys: ['⇧⌘C'] },
       { action: 'Open the page or app it came from', keys: ['⌘O'] },
       { action: 'Show the file in Finder', keys: ['⌘R'] },
