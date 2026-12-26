@@ -82,7 +82,7 @@ struct AgentsSheetTests {
     #expect(VoiceOver.headings(shownBy: sheet(model)) == ["Connect an agent"])
     #expect(
       VoiceOver.names(shownBy: sheet(model)) == [
-        "Connect an agent", "Agents can list, add, search and edit your thoughts.",
+        "Connect an agent", "Agents can list, add, search, edit and delete your thoughts.",
         "Claude Code", "Copy command for Claude Code",
         "Codex", "Copy command for Codex",
         "Claude Desktop, Claude warns about every extension file.", "Add to Claude",

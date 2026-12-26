@@ -20,7 +20,7 @@ struct AgentsSheet: View {
           .font(.system(size: 13, weight: .semibold))
           .foregroundStyle(Color(nsColor: .labelColor))
           .accessibilityAddTraits(.isHeader)
-        Text("Agents can list, add, search and edit your thoughts.")
+        Text("Agents can list, add, search, edit and delete your thoughts.")
           .font(.system(size: 12))
           .foregroundStyle(Color.helpGray)
       }
