@@ -20,6 +20,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.
 - Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
 - When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.
+- VoiceOver now says what each shortcut field is for, in Settings and when you set up Thoughts.
 
 ## 1.4.0 (2026-12-13)
 

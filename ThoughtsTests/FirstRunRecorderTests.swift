@@ -8,6 +8,20 @@ import Testing
 @MainActor
 @Suite(.throwaway, .serialized)
 struct FirstRunRecorderTests {
+  @Test func bothShortcutFieldsHaveASpokenName() throws {
+    let model = try SettingsFixtures.firstRun(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences())
+    func names() -> [String] {
+      VoiceOver.names(
+        shownBy: VoiceOver.host(FirstRunView(model: model), width: FirstRunView.size.width))
+    }
+    #expect(model.step == .summonKey)
+    #expect(names().contains("Summon key"))
+    model.advance()
+    #expect(model.step == .gesture)
+    #expect(names().contains("Shortcut"))
+  }
+
   @Test func pressingKeysInTheShortcutFieldRecordsTheCaptureShortcut() async throws {
     let stored = KeyboardShortcuts.getShortcut(for: .capture)
     KeyboardShortcuts.setShortcut(nil, for: .capture)
