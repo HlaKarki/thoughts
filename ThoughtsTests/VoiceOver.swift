@@ -8,25 +8,49 @@ enum VoiceOver {
     var value: String?
   }
 
-  static func elements(in view: some View, width: CGFloat = 476) -> [Element] {
-    let assistive = "accessibilityEnhancedUserInterface"
-    let before = NSApp.value(forKey: assistive)
-    NSApp.setValue(true, forKey: assistive)
-    defer { NSApp.setValue(before, forKey: assistive) }
+  static func host(_ view: some View, width: CGFloat = 476) -> NSView {
     let hosting = NSHostingView(rootView: view.frame(width: width))
     hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
-    hosting.layoutSubtreeIfNeeded()
-    return leaves(under: hosting)
+    return hosting
+  }
+
+  static func elements(shownBy hosting: NSView) -> [Element] {
+    reading(hosting) { leaves(under: hosting).map(\.element) }
+  }
+
+  static func names(shownBy hosting: NSView) -> [String] {
+    elements(shownBy: hosting).map(\.name)
+  }
+
+  static func elements(in view: some View, width: CGFloat = 476) -> [Element] {
+    elements(shownBy: host(view, width: width))
   }
 
   static func names(in view: some View, width: CGFloat = 476) -> [String] {
     elements(in: view, width: width).map(\.name)
   }
 
-  private static func leaves(under parent: NSObject) -> [Element] {
+  static func press(_ name: String, shownBy hosting: NSView) {
+    reading(hosting) {
+      let target = leaves(under: hosting).first { $0.element.name == name }?.object
+      _ = target?.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+    }
+  }
+
+  private static func reading<Answer>(_ hosting: NSView, _ read: () -> Answer) -> Answer {
+    let assistive = "accessibilityEnhancedUserInterface"
+    let before = NSApp.value(forKey: assistive)
+    NSApp.setValue(true, forKey: assistive)
+    defer { NSApp.setValue(before, forKey: assistive) }
+    hosting.layoutSubtreeIfNeeded()
+    return read()
+  }
+
+  private static func leaves(under parent: NSObject) -> [(object: NSObject, element: Element)] {
     children(of: parent).flatMap { child in
       let nested = leaves(under: child)
-      return nested.isEmpty ? [element(for: child)].compactMap(\.self) : nested
+      guard nested.isEmpty else { return nested }
+      return element(for: child).map { [(child, $0)] } ?? []
     }
   }
 

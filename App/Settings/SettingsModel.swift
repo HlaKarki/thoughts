@@ -97,9 +97,13 @@ final class SettingsModel {
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
     commandLineError = nil
+    refreshAgents()
+    readStorage()
+  }
+
+  func refreshAgents() {
     openFailed = nil
     readAgents()
-    readStorage()
   }
 
   private var catalog: [AgentSetup] {

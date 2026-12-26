@@ -53,8 +53,8 @@ struct AgentSetup: Equatable, Sendable {
 
     var needsApp: Bool {
       switch self {
-      case .open, .install: true
-      case .copy, .folder: false
+      case .open, .install, .folder: true
+      case .copy: false
       }
     }
   }

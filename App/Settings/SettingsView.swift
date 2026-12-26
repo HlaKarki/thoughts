@@ -6,6 +6,7 @@ struct SettingsView: View {
   static let size = CGSize(width: 520, height: 820)
 
   let model: SettingsModel
+  @State private var showsAgents = false
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -14,7 +15,9 @@ struct SettingsView: View {
         SettingsGroup(title: "Keys") { KeysSettings(model: model) }
         SettingsGroup(title: "Saving") { SavingSettings(model: model) }
         SettingsGroup(title: "Panel") { PanelSettings(model: model) }
-        SettingsGroup(title: "Agents") { AgentsSection(model: model) }
+        SettingsGroup(title: "Agents") {
+          AgentsSection(model: model, showsAgents: $showsAgents)
+        }
       }
       .padding(.horizontal, 22)
       .padding(.top, 8)
@@ -22,12 +25,13 @@ struct SettingsView: View {
     }
     .frame(width: Self.size.width, height: Self.size.height)
     .background(Palette(scheme: colorScheme).settingsWindow)
+    .sheet(isPresented: $showsAgents) {
+      AgentsSheet(model: model).presentationPreventsAppTermination(false)
+    }
   }
 }
 
 struct SettingsGroup<Content: View>: View {
-  @Environment(\.colorScheme) private var colorScheme
-
   let title: LocalizedStringKey
   @ViewBuilder let content: Content
 
@@ -37,12 +41,22 @@ struct SettingsGroup<Content: View>: View {
         .font(.system(size: 13, weight: .medium))
         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
         .padding(.leading, 4)
-      VStack(spacing: 0) { content }
-        .background(
-          Palette(scheme: colorScheme).group,
-          in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
+      SettingsCard { content }
     }
+  }
+}
+
+struct SettingsCard<Content: View>: View {
+  @Environment(\.colorScheme) private var colorScheme
+
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(spacing: 0) { content }
+      .background(
+        Palette(scheme: colorScheme).group,
+        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+      )
   }
 }
 

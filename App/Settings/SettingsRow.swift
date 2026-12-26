@@ -11,6 +11,11 @@ enum RowNote: Equatable {
   case warning(String)
 }
 
+enum RowStatus: Equatable {
+  case plain(String)
+  case warning(String)
+}
+
 struct SettingsRow<Trailing: View>: View {
   let title: LocalizedStringKey
   var note: RowNote?
@@ -43,18 +48,39 @@ private struct RowNoteLine: View {
   var body: some View {
     Group {
       switch note {
-      case .help(let text):
-        Text(verbatim: text).foregroundStyle(Color.helpGray)
-      case .warning(let text):
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-          Image(systemName: "exclamationmark.triangle.fill")
-            .foregroundStyle(Color(nsColor: .systemOrange))
-            .accessibilityHidden(true)
-          Text(verbatim: text).foregroundStyle(Color(nsColor: .labelColor))
-        }
+      case .help(let text): Text(verbatim: text).foregroundStyle(Color.helpGray)
+      case .warning(let text): WarningText(text: text)
       }
     }
     .font(.system(size: 12))
+  }
+}
+
+struct RowStatusText: View {
+  let status: RowStatus
+
+  var body: some View {
+    Group {
+      switch status {
+      case .plain(let text): Text(verbatim: text).foregroundStyle(Color.helpGray)
+      case .warning(let text): WarningText(text: text)
+      }
+    }
+    .font(.system(size: 13))
+    .fixedSize()
+  }
+}
+
+private struct WarningText: View {
+  let text: String
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 5) {
+      Image(systemName: "exclamationmark.triangle.fill")
+        .foregroundStyle(Color(nsColor: .systemOrange))
+        .accessibilityHidden(true)
+      Text(verbatim: text).foregroundStyle(Color(nsColor: .labelColor))
+    }
   }
 }
 

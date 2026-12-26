@@ -131,7 +131,10 @@ struct SettingsSnapshotTests {
       ),
       (
         "settings-agents",
-        AnyView(SettingsGroup(title: "Agents") { AgentsSection(model: model) }), 700
+        AnyView(
+          SettingsGroup(title: "Agents") {
+            AgentsSection(model: model, showsAgents: .constant(false))
+          }), 150
       ),
     ]
     for (name, view, height) in sections {
@@ -141,8 +144,30 @@ struct SettingsSnapshotTests {
     }
   }
 
+  static func checkFitted(
+    _ view: some View, appearance: NSAppearance.Name, name: String
+  ) throws {
+    let fitting = NSHostingView(rootView: view).fittingSize
+    let size = CGSize(width: fitting.width.rounded(.up), height: fitting.height.rounded(.up))
+    try check(view, size: size, appearance: appearance, name: name)
+  }
+
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-  func agentsStates(_ appearance: NSAppearance.Name) throws {
+  func agentsSheet(_ appearance: NSAppearance.Name) async throws {
+    let system = FakeSystem()
+    let ready = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences())
+    try Self.checkFitted(AgentsSheet(model: ready), appearance: appearance, name: "agents-sheet")
+    try Self.checkFitted(DuetNote(model: ready), appearance: appearance, name: "agents-duet-note")
+    system.opens = false
+    await ready.installSetup(try AgentSetupTests.setup(.claudeDesktop, in: ready.setups))
+    #expect(ready.openFailed == .claudeDesktop)
+    try Self.checkFitted(
+      AgentsSheet(model: ready), appearance: appearance, name: "agents-sheet-claude-failed")
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func agentsSheetWithProblems(_ appearance: NSAppearance.Name) throws {
     let lmStudio = try AgentSetupTests.app("0.3.2")
     defer { try? FileManager.default.removeItem(at: lmStudio.deletingLastPathComponent()) }
     let system = FakeSystem()
@@ -154,13 +179,10 @@ struct SettingsSnapshotTests {
     let model = try SettingsFixtures.settings(
       system: system, preferences: SettingsFixtures.preferences(),
       mover: SettingsFixtures.mover(folder: iCloud))
-    model.copySetup(try #require(model.setups.first))
-    model.openSetup(try #require(model.setups.first { $0.agent == .cursor }))
-    try Self.check(
-      SettingsGroup(title: "Agents") { AgentsSection(model: model) }
-        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width, height: 720), appearance: appearance,
-      name: "settings-agents-states")
+    model.copySetup(try AgentSetupTests.setup(.claudeCode, in: model.setups))
+    model.openSetup(try AgentSetupTests.setup(.cursor, in: model.setups))
+    try Self.checkFitted(
+      AgentsSheet(model: model), appearance: appearance, name: "agents-sheet-problems")
   }
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
@@ -170,9 +192,11 @@ struct SettingsSnapshotTests {
     let model = try SettingsFixtures.settings(
       system: FakeSystem(), preferences: SettingsFixtures.preferences(), bundle: moved)
     try Self.check(
-      SettingsGroup(title: "Agents") { AgentsSection(model: model) }
-        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width, height: 160), appearance: appearance,
+      SettingsGroup(title: "Agents") {
+        AgentsSection(model: model, showsAgents: .constant(false))
+      }
+      .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
+      size: CGSize(width: SettingsView.size.width - 22, height: 100), appearance: appearance,
       name: "settings-agents-translocated")
   }
 
