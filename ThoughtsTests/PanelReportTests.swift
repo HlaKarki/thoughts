@@ -562,6 +562,111 @@ struct PanelReportTests {
     }
   }
 
+  @Test func commandZUndoesTypingInAnEditAfterItsLabelMenu() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["first"])
+      try await harness.show()
+      await harness.press(.up)
+      await harness.press(.returnKey)
+      await harness.type("x")
+      await harness.press(.character("l"), .command)
+      #expect(harness.list.focus == .picker)
+      await harness.press(.escape)
+      #expect(harness.list.focus == .edit)
+      #expect(harness.list.editText == "firstx")
+      await harness.press(.character("z"), .command)
+      #expect(harness.list.editText == "first")
+    }
+  }
+
+  @Test func commandZGoesBackThroughSavedEditsOneByOne() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one"])
+      try await harness.show()
+      await harness.press(.up)
+      for addition in ["a", "b"] {
+        await harness.press(.returnKey)
+        await harness.type(addition)
+        harness.endEventUndoGroup()
+        await harness.press(.returnKey)
+        await harness.actions.pending?.value
+        await harness.settle()
+        harness.endEventUndoGroup()
+      }
+      #expect(try harness.storedTexts == ["oneab"])
+      try #require(
+        harness.panel.sharedUndoManager.undoCount == 2, "typing from a closed edit stayed undoable")
+      await harness.press(.character("z"), .command)
+      #expect(try harness.storedTexts == ["onea"])
+      await harness.press(.character("z"), .command)
+      #expect(try harness.storedTexts == ["one"])
+      await harness.press(.character("z"), .command)
+      #expect(harness.list.feedback?.text == "Nothing to undo")
+      await harness.press(.character("z"), [.command, .shift])
+      #expect(try harness.storedTexts == ["onea"])
+      await harness.press(.character("z"), [.command, .shift])
+      #expect(try harness.storedTexts == ["oneab"])
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func commandZAfterACancelledEditBringsBackADeletedThought(whenItsTextWasCleared: Bool)
+    async throws
+  {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two"])
+      try await harness.show()
+      await harness.press(.up)
+      await harness.press(.delete, .command)
+      await harness.actions.pending?.value
+      await harness.settle()
+      #expect(try harness.storedTexts == ["one"])
+      harness.endEventUndoGroup()
+      await harness.press(.returnKey)
+      #expect(harness.list.focus == .edit)
+      if whenItsTextWasCleared {
+        for _ in "one" { await harness.press(.delete) }
+      } else {
+        await harness.type("x")
+      }
+      #expect(harness.list.editText == (whenItsTextWasCleared ? "" : "onex"))
+      harness.endEventUndoGroup()
+      await harness.press(.escape)
+      #expect(harness.list.editing == nil)
+      harness.endEventUndoGroup()
+      try #require(
+        harness.panel.sharedUndoManager.undoCount == 1, "typing from a closed edit stayed undoable")
+      await harness.press(.character("z"), .command)
+      await harness.actions.pending?.value
+      #expect(try harness.storedTexts.sorted() == ["one", "two"])
+    }
+  }
+
+  @Test func anEditThatEndsUnderItsLabelMenuLeavesNoTypingToUndo() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two"])
+      try await harness.show()
+      let newest = try #require(
+        try harness.fixture.store.entries().compactMap(\.thought).first {
+          $0.content == .text("two")
+        })
+      await harness.press(.up)
+      await harness.press(.returnKey)
+      await harness.type("x")
+      harness.endEventUndoGroup()
+      await harness.press(.character("l"), .command)
+      #expect(harness.list.focus == .picker)
+      let editor = try #require(
+        PanelHarness.views(of: EditTextView.self, in: harness.hosting).first)
+      try FileManager.default.removeItem(at: newest.file)
+      try harness.fixture.deliver()
+      #expect(await PanelHarness.waitUntil { editor.string.isEmpty })
+      harness.endEventUndoGroup()
+      #expect(
+        !harness.panel.sharedUndoManager.canUndo, "typing from a closed edit stayed undoable")
+    }
+  }
+
   @Test func commandZOnTheListBringsBackADeletedThought() async throws {
     try await PanelHarness.run { harness in
       try harness.seed(["one", "two"])

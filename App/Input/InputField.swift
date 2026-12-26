@@ -14,7 +14,7 @@ class FocusableTextField: NSTextField {
       return
     }
     guard editor.string != text else { return }
-    editor.undoManager?.removeAllActions(withTarget: storage)
+    editor.dropTypingUndo()
     let range = NSRange(location: 0, length: storage.length)
     storage.replaceCharacters(
       in: range, with: NSAttributedString(string: text, attributes: editor.typingAttributes))

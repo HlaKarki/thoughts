@@ -47,6 +47,7 @@ final class EditTextView: NSTextView {
 
   func setText(_ text: String) {
     guard string != text else { return }
+    dropTypingUndo()
     textStorage?.setAttributedString(
       NSAttributedString(string: text, attributes: typingAttributes))
   }
@@ -58,6 +59,11 @@ final class EditTextView: NSTextView {
     let used = layout.usedRect(for: container).height
     let extra = layout.extraLineFragmentRect.maxY
     return max(ceil(max(used, extra)), 18)
+  }
+
+  override func viewWillMove(toWindow newWindow: NSWindow?) {
+    if newWindow == nil { dropTypingUndo() }
+    super.viewWillMove(toWindow: newWindow)
   }
 
   override func viewDidMoveToWindow() {
