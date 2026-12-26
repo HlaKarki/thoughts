@@ -19,6 +19,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Fixed
 
 - A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.
+- New thoughts and screenshots now save when your folder is on a network drive, or on an ExFAT or FAT32 drive like most USB sticks. Before, saving there failed with "Operation not supported".
 - The message at the bottom of the panel no longer cuts off how to undo what you just did, for example after you delete several thoughts or rename a label.
 - Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
 - When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.

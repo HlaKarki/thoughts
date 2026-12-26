@@ -30,15 +30,22 @@ enum AtomicFile {
     )
   }
 
+  typealias ExclusiveRename = (_ from: String, _ to: String) -> Int32
+
   @discardableResult
-  static func write(_ data: Data, to url: URL, target: Target) throws -> FileVersion {
-    try stage(for: url, target: target) { temp in
+  static func write(
+    _ data: Data, to url: URL, target: Target,
+    exclusiveRename: ExclusiveRename = renameExclusively
+  ) throws -> FileVersion {
+    try stage(for: url, target: target, exclusiveRename: exclusiveRename) { temp in
       try data.write(to: temp, options: .withoutOverwriting)
     }
   }
 
   static func stage(
-    for url: URL, target: Target, _ fill: (URL) throws -> Void
+    for url: URL, target: Target,
+    exclusiveRename: ExclusiveRename = renameExclusively,
+    _ fill: (URL) throws -> Void
   ) throws -> FileVersion {
     let temp = url.deletingLastPathComponent()
       .appendingPathComponent(".\(url.lastPathComponent).tmp-\(UUID().uuidString)")
@@ -48,7 +55,7 @@ enum AtomicFile {
       try handle.synchronize()
       try handle.close()
       let version = try info(at: temp).version
-      try publish(temp, to: url, target: target)
+      try publish(temp, to: url, target: target, exclusiveRename: exclusiveRename)
       return version
     } catch {
       try? FileManager.default.removeItem(at: temp)
@@ -56,16 +63,38 @@ enum AtomicFile {
     }
   }
 
-  private static func publish(_ temp: URL, to url: URL, target: Target) throws {
+  static func renameExclusively(from: String, to: String) -> Int32 {
+    renamex_np(from, to, UInt32(RENAME_EXCL))
+  }
+
+  private static func publish(
+    _ temp: URL, to url: URL, target: Target, exclusiveRename: ExclusiveRename
+  ) throws {
     switch target {
     case .new:
-      guard renamex_np(temp.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
-        if errno == EEXIST { throw AtomicFileError.exists }
-        throw posixError()
+      if exclusiveRename(temp.path, url.path) == 0 { return }
+      switch errno {
+      case EEXIST: throw AtomicFileError.exists
+      case ENOTSUP: try claimNameThenRename(temp, to: url)
+      default: throw posixError()
       }
     case .replacing(let expected):
       guard try info(at: url).version == expected else { throw AtomicFileError.changed }
       guard rename(temp.path, url.path) == 0 else { throw posixError() }
+    }
+  }
+
+  private static func claimNameThenRename(_ temp: URL, to url: URL) throws {
+    let claim = open(url.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+    guard claim >= 0 else {
+      if errno == EEXIST { throw AtomicFileError.exists }
+      throw posixError()
+    }
+    close(claim)
+    guard rename(temp.path, url.path) == 0 else {
+      let error = posixError()
+      unlink(url.path)
+      throw error
     }
   }
 

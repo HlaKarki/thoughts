@@ -183,6 +183,36 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
   #expect(all.allSatisfy { !$0.contains(".tmp-") })
 }
 
+@Test func newFilesSaveOnADriveThatCannotRenameExclusively() throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("new.md")
+  let unsupported: AtomicFile.ExclusiveRename = { _, _ in
+    errno = ENOTSUP
+    return -1
+  }
+  try AtomicFile.write(Data("first".utf8), to: file, target: .new, exclusiveRename: unsupported)
+  #expect(fx.text(file) == "first")
+  #expect(throws: AtomicFileError.exists) {
+    try AtomicFile.write(Data("second".utf8), to: file, target: .new, exclusiveRename: unsupported)
+  }
+  #expect(fx.text(file) == "first")
+  #expect(fx.names() == ["new.md"])
+}
+
+@Test func aFailedSaveOnADriveThatCannotRenameExclusivelyLeavesNoFile() throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("new.md")
+  let lostOnTheWay: AtomicFile.ExclusiveRename = { temp, _ in
+    unlink(temp)
+    errno = ENOTSUP
+    return -1
+  }
+  #expect(throws: ThoughtsError.io("No such file or directory")) {
+    try AtomicFile.write(Data("text".utf8), to: file, target: .new, exclusiveRename: lostOnTheWay)
+  }
+  #expect(fx.names().isEmpty)
+}
+
 @Test func entriesSortByCreatedAndIncludeMalformed() throws {
   let fx = Fixture()
   let base = Date(timeIntervalSince1970: 1_700_000_000)
