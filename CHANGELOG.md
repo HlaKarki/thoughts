@@ -14,7 +14,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 - Settings is shorter and sorted into Shortcuts, Capture, Storage, General and Agents. Each watched folder has its own button to stop watching it, and the Storage folder menu has Change… and Show in Finder.
 - When Settings can't move your thoughts, change Open at login or install the `thoughts` command, an alert says what failed and why.
-- The Settings window is as tall as its content, so nothing is cut off. On a small display it stays inside the display and scrolls. It no longer minimizes.
+- The Settings window is as tall as its content, so nothing is cut off. On a small display it stays inside the display and scrolls, also when you move through it with Tab. It no longer minimizes.
 
 ### Fixed
 
@@ -22,6 +22,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
 - When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.
 - VoiceOver now says what each shortcut field is for, in Settings and when you set up Thoughts.
+- Tab and Shift-Tab now move out of a shortcut field, in Settings and when you set up Thoughts.
 - While Settings is open, it now keeps up with what you change elsewhere: Paste from other apps, Open at login and the folder macOS saves screenshots to.
 
 ## 1.4.0 (2026-12-13)

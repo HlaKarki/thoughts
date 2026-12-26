@@ -27,6 +27,7 @@ final class SettingsWindowController {
   private let notifications: NotificationCenter
   private let screens: @MainActor () -> [ScreenFrames]
   private var observers: [NSObjectProtocol] = []
+  private var focusObserver: NSKeyValueObservation?
 
   init(
     front: WindowFront = .live, returns: FrontReturn? = nil,
@@ -86,6 +87,13 @@ final class SettingsWindowController {
     heightConstraint?.constant = frame.height - titleBar
   }
 
+  private func scrollToFocus(in window: NSWindow) {
+    guard let focused = window.firstResponder as? NSView,
+      !focused.visibleRect.contains(focused.bounds)
+    else { return }
+    focused.scrollToVisible(focused.bounds.insetBy(dx: 0, dy: -RowHeight.window))
+  }
+
   private func windowCloses(_ closed: ObjectIdentifier?) {
     guard let window, closed == ObjectIdentifier(window) else { return }
     model?.isShown = false
@@ -131,6 +139,9 @@ final class SettingsWindowController {
     let height = hosting.heightAnchor.constraint(equalToConstant: SettingsView.width)
     height.isActive = true
     heightConstraint = height
+    focusObserver = window.observe(\.firstResponder) { [weak self] window, _ in
+      MainActor.assumeIsolated { self?.scrollToFocus(in: window) }
+    }
     measureAndFit(window)
     window.center()
     return window

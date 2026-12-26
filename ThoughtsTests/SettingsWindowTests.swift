@@ -112,6 +112,30 @@ struct SettingsWindowTests {
     #expect(scroller.documentView?.frame.height == 886)
   }
 
+  @Test func thePageScrollsToAFocusedControlOnlyWhenItIsCutOff() throws {
+    let rig = try Rig(screens: [Self.shortDisplay])
+    defer { withExtendedLifetime(rig) {} }
+    let window = try rig.shownWindow()
+    let scroller = try #require(Self.scroller(in: window))
+    let page = try #require(scroller.documentView)
+    func place(_ view: NSView) -> CGRect { view.convert(view.bounds, to: page) }
+    let summonKey = try #require(PanelHarness.views(of: NSSearchField.self, in: page).first)
+    let openAtLogin = try #require(
+      PanelHarness.views(of: NSSwitch.self, in: page).max { place($0).minY < place($1).minY })
+    #expect(!scroller.documentVisibleRect.contains(place(openAtLogin)))
+    window.makeFirstResponder(openAtLogin)
+    #expect(scroller.documentVisibleRect.contains(place(openAtLogin).insetBy(dx: 0, dy: -44)))
+    #expect(!scroller.documentVisibleRect.contains(place(summonKey)))
+    window.makeFirstResponder(summonKey)
+    #expect(scroller.documentVisibleRect.minY == 0)
+    window.makeFirstResponder(nil)
+    let nearTheEdge = place(summonKey).minY - 10
+    scroller.contentView.scroll(to: CGPoint(x: 0, y: nearTheEdge))
+    window.makeFirstResponder(summonKey)
+    #expect(scroller.documentVisibleRect.minY == nearTheEdge)
+    window.makeFirstResponder(nil)
+  }
+
   @Test func openingSettingsAgainFitsTheDisplayThatIsThereNow() throws {
     let rig = try Rig(screens: [CrossDisplayTests.aWideDisplayBesideALowerLaptop()[0]])
     let window = try rig.shownWindow()

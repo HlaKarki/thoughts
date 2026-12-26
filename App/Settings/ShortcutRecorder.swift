@@ -29,6 +29,20 @@ struct ShortcutRecorder: NSViewRepresentable {
     recorder.shortcutName = name
   }
 
+  static func tabOut(with event: NSEvent) -> Bool {
+    guard event.type == .keyDown, let window = event.window,
+      let editor = window.firstResponder as? NSText,
+      let recorder = editor.delegate as? KeyboardShortcuts.RecorderCocoa
+    else { return false }
+    let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    switch (event.specialKey, modifiers) {
+    case (.tab, []): window.selectKeyView(following: recorder)
+    case (.backTab, .shift): window.selectKeyView(preceding: recorder)
+    default: return false
+    }
+    return true
+  }
+
   @MainActor
   final class Coordinator {
     var onChange: ((KeyboardShortcuts.Shortcut?) -> Void)?

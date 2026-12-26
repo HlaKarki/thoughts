@@ -28,6 +28,35 @@ struct RecorderFocusTests {
     window.makeFirstResponder(nil)
   }
 
+  @Test(arguments: zip([false, true], ["After", "Before"]))
+  func tabGoesToTheNextFieldAndShiftTabToTheOneBefore(shifted: Bool, neighbor: String) throws {
+    let host = NSHostingView(
+      rootView: VStack {
+        TextField("Before", text: .constant(""))
+        ShortcutRecorder(for: .summon)
+        TextField("After", text: .constant(""))
+      }.padding(20))
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 200, height: 140), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let recorder = try #require(Self.recorder(in: host))
+    window.makeFirstResponder(recorder)
+    #expect(window.firstResponder === recorder.currentEditor())
+    let tab = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: shifted ? .shift : [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, characters: shifted ? "\u{19}" : "\t",
+        charactersIgnoringModifiers: shifted ? "\u{19}" : "\t", isARepeat: false, keyCode: 48))
+    NSApp.sendEvent(tab)
+    let field = (window.firstResponder as? NSText)?.delegate as? NSTextField
+    #expect(field?.placeholderString == neighbor)
+    window.makeFirstResponder(nil)
+  }
+
   private static func recorder(in view: NSView) -> KeyboardShortcuts.RecorderCocoa? {
     if let match = view as? KeyboardShortcuts.RecorderCocoa { return match }
     return view.subviews.lazy.compactMap { recorder(in: $0) }.first
