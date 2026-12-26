@@ -23,6 +23,8 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.
 - VoiceOver now says what each shortcut field is for, in Settings and when you set up Thoughts, and what the Install… button in Settings installs.
 - Tab and Shift-Tab now move out of a shortcut field, in Settings and when you set up Thoughts.
+- Settings now keeps your place for the keyboard when you come back to it from a dialog, another window or another app.
+- After macOS asks for your password to install the `thoughts` command, Settings comes back to the front.
 - While Settings is open, it now keeps up with what you change elsewhere: Paste from other apps, Open at login and the folder macOS saves screenshots to.
 
 ## 1.4.0 (2026-12-13)

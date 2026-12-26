@@ -198,6 +198,8 @@ final class SettingsModel {
     guard !isInstallingCommandLine else { return }
     isInstallingCommandLine = true
     defer { isInstallingCommandLine = false }
+    let done = hooks.read()
+    defer { done() }
     forgetFailures(.commandLine)
     do {
       try await CommandLineLink.install(helper: helper, commandName: serverName, shell: adminShell)

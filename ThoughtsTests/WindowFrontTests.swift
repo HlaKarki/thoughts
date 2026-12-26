@@ -59,13 +59,16 @@ struct WindowFrontTests {
       return try #require(made)
     }
 
-    func settings(mover: StorageMover = SettingsFixtures.mover()) throws -> SettingsModel {
+    func settings(
+      mover: StorageMover = SettingsFixtures.mover(), shell: AdminShell = AdminShell { _ in }
+    ) throws -> SettingsModel {
       let preferences = try SettingsFixtures.preferences()
       var made: SettingsModel?
       let controller = SettingsWindowController(front: fronting.front, returns: apps.returns) {
         [system, login] in
         let model = try! SettingsFixtures.settings(
-          system: system, preferences: preferences, login: login, mover: mover)
+          system: system, preferences: preferences, login: login, mover: mover,
+          adminShell: shell)
         made = model
         return model
       }
@@ -443,6 +446,30 @@ struct WindowFrontTests {
     #expect(rig.events == Self.fromBehindAnotherApp)
     hold.release()
     await moving.value
+    #expect(rig.events == Self.fromBehindAnotherApp + Self.again)
+  }
+
+  @Test(arguments: [true, false])
+  func theSettingsWindowComesBackAfterThePasswordForAnInstallThatEndsInNothing(
+    _ cancelled: Bool
+  ) async throws {
+    let rig = Returning()
+    let hold = Hold()
+    defer { hold.release() }
+    let model = try rig.settings(
+      shell: AdminShell { _ in
+        hold.pass()
+        if cancelled { throw AdminShell.Cancelled() }
+        throw AdminShell.Failed(message: "Refused")
+      })
+    let installing = Task { await model.installCommandLine() }
+    await hold.waitForArrivals(1)
+    rig.apps.activate(Apps.passwordPrompt)
+    rig.apps.close(Apps.passwordPrompt)
+    rig.apps.activate(Apps.finder)
+    #expect(rig.events == Self.fromBehindAnotherApp)
+    hold.release()
+    await installing.value
     #expect(rig.events == Self.fromBehindAnotherApp + Self.again)
   }
 

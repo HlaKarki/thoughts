@@ -86,6 +86,25 @@ struct SettingsWindowTests {
       controller.show()
       return try #require(fronting.windows.last)
     }
+
+    func anotherWindowTakesTheKeyboard(from window: NSWindow) async -> Bool {
+      post(NSWindow.didResignKeyNotification, window)
+      return await PanelHarness.waitUntil { window.firstResponder === window }
+    }
+
+    func theKeyboardComesBack(to window: NSWindow) async {
+      post(NSWindow.didBecomeKeyNotification, window)
+      await Task {}.value
+    }
+
+    func aFolderPanelOpensAndCloses(over window: NSWindow) async {
+      post(NSWindow.didResignKeyNotification, window)
+      await theKeyboardComesBack(to: window)
+    }
+
+    private func post(_ name: Notification.Name, _ window: NSWindow) {
+      for center in [center, .default] { center.post(name: name, object: window) }
+    }
   }
 
   @Test func theWindowOpensAsTallAsItsPageAndGrowsWithIt() async throws {
@@ -120,8 +139,7 @@ struct SettingsWindowTests {
     let page = try #require(scroller.documentView)
     func place(_ view: NSView) -> CGRect { view.convert(view.bounds, to: page) }
     let summonKey = try #require(PanelHarness.views(of: NSSearchField.self, in: page).first)
-    let openAtLogin = try #require(
-      PanelHarness.views(of: NSSwitch.self, in: page).max { place($0).minY < place($1).minY })
+    let openAtLogin = try #require(Self.openAtLogin(in: scroller))
     #expect(!scroller.documentVisibleRect.contains(place(openAtLogin)))
     window.makeFirstResponder(openAtLogin)
     #expect(scroller.documentVisibleRect.contains(place(openAtLogin).insetBy(dx: 0, dy: -44)))
@@ -134,6 +152,51 @@ struct SettingsWindowTests {
     window.makeFirstResponder(summonKey)
     #expect(scroller.documentVisibleRect.minY == nearTheEdge)
     window.makeFirstResponder(nil)
+  }
+
+  @Test func theFocusComesBackWithTheKeyboardAndThePageStaysWhereItWas() async throws {
+    let rig = try Rig(screens: [Self.shortDisplay])
+    let window = try rig.shownWindow()
+    let scroller = try #require(Self.scroller(in: window))
+    let openAtLogin = try #require(Self.openAtLogin(in: scroller))
+    window.makeFirstResponder(openAtLogin)
+    #expect(await rig.anotherWindowTakesTheKeyboard(from: window))
+    scroller.contentView.scroll(to: .zero)
+    await rig.theKeyboardComesBack(to: window)
+    #expect(window.firstResponder === openAtLogin)
+    #expect(scroller.documentVisibleRect.minY == 0)
+    #expect(await rig.anotherWindowTakesTheKeyboard(from: window))
+    let offers = try #require(PanelHarness.views(of: NSSwitch.self, in: scroller).first)
+    window.makeFirstResponder(offers)
+    await rig.theKeyboardComesBack(to: window)
+    #expect(window.firstResponder === offers)
+  }
+
+  @Test func theFocusComesBackAfterAFolderPanelThatHeldTheMainThread() async throws {
+    let rig = try Rig(screens: [Self.shortDisplay])
+    let window = try rig.shownWindow()
+    let scroller = try #require(Self.scroller(in: window))
+    let openAtLogin = try #require(Self.openAtLogin(in: scroller))
+    window.makeFirstResponder(openAtLogin)
+    await rig.aFolderPanelOpensAndCloses(over: window)
+    #expect(window.firstResponder === openAtLogin)
+  }
+
+  @Test func theFocusStaysAwayFromAShortcutFieldAndAfterSettingsWasClosed() async throws {
+    let rig = try Rig(screens: [Self.shortDisplay])
+    let window = try rig.shownWindow()
+    let scroller = try #require(Self.scroller(in: window))
+    let summonKey = try #require(PanelHarness.views(of: NSSearchField.self, in: scroller).first)
+    window.makeFirstResponder(summonKey)
+    #expect(await rig.anotherWindowTakesTheKeyboard(from: window))
+    await rig.theKeyboardComesBack(to: window)
+    #expect(window.firstResponder === window)
+    window.makeFirstResponder(try #require(Self.openAtLogin(in: scroller)))
+    #expect(await rig.anotherWindowTakesTheKeyboard(from: window))
+    rig.fronting.shown = false
+    _ = try rig.shownWindow()
+    await rig.theKeyboardComesBack(to: window)
+    #expect(window.firstResponder === window)
   }
 
   @Test func openingSettingsAgainFitsTheDisplayThatIsThereNow() throws {
@@ -183,5 +246,12 @@ struct SettingsWindowTests {
 
   private static func scroller(in window: NSWindow) -> NSScrollView? {
     window.contentView.flatMap { PanelHarness.views(of: NSScrollView.self, in: $0).first }
+  }
+
+  private static func openAtLogin(in scroller: NSScrollView) -> NSSwitch? {
+    func top(_ view: NSView) -> CGFloat {
+      view.convert(view.bounds, to: scroller.documentView).minY
+    }
+    return PanelHarness.views(of: NSSwitch.self, in: scroller).max { top($0) < top($1) }
   }
 }

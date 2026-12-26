@@ -28,6 +28,7 @@ final class SettingsWindowController {
   private let screens: @MainActor () -> [ScreenFrames]
   private var observers: [NSObjectProtocol] = []
   private var focusObserver: NSKeyValueObservation?
+  private weak var keptFocus: NSView?
 
   init(
     front: WindowFront = .live, returns: FrontReturn? = nil,
@@ -41,12 +42,13 @@ final class SettingsWindowController {
     self.screens = screens
     self.makeModel = makeModel
     observers = [
-      notifications.addObserver(
-        forName: NSWindow.willCloseNotification, object: nil, queue: .main
-      ) { [weak self] note in
-        let window = note.object.map { ObjectIdentifier($0 as AnyObject) }
-        MainActor.assumeIsolated { self?.windowCloses(window) }
+      observe(NSWindow.willCloseNotification) { controller, _ in
+        controller.model?.isShown = false
       },
+      observe(NSWindow.didResignKeyNotification) { controller, window in
+        controller.keptFocus = window.firstResponder as? NSView
+      },
+      observe(NSWindow.didBecomeKeyNotification) { $0.restoreFocusClearedByRecorders(in: $1) },
       notifications.addObserver(
         forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
       ) { [weak self] _ in
@@ -59,6 +61,19 @@ final class SettingsWindowController {
     for observer in observers { notifications.removeObserver(observer) }
   }
 
+  private func observe(
+    _ name: Notification.Name,
+    _ react: @escaping @MainActor (SettingsWindowController, NSWindow) -> Void
+  ) -> NSObjectProtocol {
+    notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+      let posted = note.object.map { ObjectIdentifier($0 as AnyObject) }
+      MainActor.assumeIsolated {
+        guard let self, let window = self.window, posted == ObjectIdentifier(window) else { return }
+        react(self, window)
+      }
+    }
+  }
+
   func show() {
     let model = self.model ?? makeSettingsModel()
     self.model = model
@@ -66,6 +81,7 @@ final class SettingsWindowController {
     let window = self.window ?? makeWindow(model: model)
     self.window = window
     measureAndFit(window)
+    if !front.isShown(window) { keptFocus = nil }
     front.bring(window)
     model.isShown = true
   }
@@ -88,15 +104,19 @@ final class SettingsWindowController {
   }
 
   private func scrollToFocus(in window: NSWindow) {
-    guard let focused = window.firstResponder as? NSView,
+    guard let focused = window.firstResponder as? NSView, focused !== keptFocus,
       !focused.visibleRect.contains(focused.bounds)
     else { return }
     focused.scrollToVisible(focused.bounds.insetBy(dx: 0, dy: -RowHeight.window))
   }
 
-  private func windowCloses(_ closed: ObjectIdentifier?) {
-    guard let window, closed == ObjectIdentifier(window) else { return }
-    model?.isShown = false
+  private func restoreFocusClearedByRecorders(in window: NSWindow) {
+    Task {
+      if let keptFocus, keptFocus.window === window, window.firstResponder === window {
+        window.makeFirstResponder(keptFocus)
+      }
+      keptFocus = nil
+    }
   }
 
   private func appBecomesActive() {

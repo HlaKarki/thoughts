@@ -57,6 +57,8 @@ struct FrontReturnTests {
       pid: 4105, bundleID: FrontReturn.folderPrompt, name: "UserNotificationCenter")
     static let accessibilityAlert = AppSnapshot(
       pid: 4106, bundleID: FrontReturn.accessibilityAlert, name: "universalAccessAuthWarn")
+    static let passwordPrompt = AppSnapshot(
+      pid: 4107, bundleID: "com.apple.SecurityAgent", name: "SecurityAgent")
 
     let center = NotificationCenter()
     var front: AppSnapshot? = Apps.own

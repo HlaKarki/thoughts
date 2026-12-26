@@ -6,6 +6,7 @@ final class FrontReturn {
   static let systemSettings = "com.apple.systempreferences"
   static let folderPrompt = "com.apple.UserNotificationCenter"
   static let accessibilityAlert = "com.apple.accessibility.universalAccessAuthWarn"
+  static let passwordPrompt = "com.apple.SecurityAgent"
   nonisolated static let recheckAfter: Duration = .milliseconds(300)
 
   struct Hooks {
@@ -272,7 +273,7 @@ final class FrontReturn {
     if let ownBundleID, app.bundleID == ownBundleID { return .own }
     switch app.bundleID {
     case Self.systemSettings: return .settings
-    case Self.folderPrompt, Self.accessibilityAlert: return .prompt
+    case Self.folderPrompt, Self.accessibilityAlert, Self.passwordPrompt: return .prompt
     default: return .other
     }
   }
