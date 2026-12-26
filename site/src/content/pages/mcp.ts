@@ -35,7 +35,7 @@ export const mcp: Page = {
     {
       heading: 'Add Thoughts to your agent',
       blocks: [
-        { kind: 'text', text: ['Settings has an Agents section that connects Claude Code, Codex, Cursor or VS Code in one step.'] },
+        { kind: 'text', text: ['In Settings, under Agents, click Choose… to connect Claude Code, Claude Desktop, Codex, Cursor, VS Code, LM Studio, Zed, OpenCode or Claude Duet.'] },
         { kind: 'text', text: ['To set it up yourself in Claude Code, run:'] },
         { kind: 'code', label: 'Terminal', code: `claude mcp add thoughts -- ${helper} mcp` },
         {

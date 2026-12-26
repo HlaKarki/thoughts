@@ -218,7 +218,7 @@ You can edit the files in any editor, and the panel picks up the change. Thought
 
 ## Command line and MCP
 
-In Settings, the Agents section connects Claude Code, Codex, Cursor or VS Code in one step, and can put the `thoughts` command in Terminal. The manual setup is below for anyone who wants it.
+In Settings, under Agents, click Choose… to connect Claude Code, Claude Desktop, Codex, Cursor, VS Code, LM Studio, Zed, OpenCode or Claude Duet. The same group can put the `thoughts` command in Terminal. The manual setup is below for anyone who wants it.
 
 The `thoughts` tool reads and writes the same folder as the app.
 

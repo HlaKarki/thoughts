@@ -244,7 +244,7 @@ export const features: Features = {
       { code: 'thoughts add' },
       '. Add ',
       { code: 'thoughts mcp' },
-      ' to an MCP client and your agent can list, add and search thoughts. Settings has an Agents section that connects Claude Code, Codex, Cursor or VS Code in one step.',
+      ' to an MCP client and your agent can list, add and search thoughts. In Settings, under Agents, you can connect Claude Code, Claude Desktop, Codex, Cursor, VS Code and more.',
     ],
     tile: {
       label: 'A thoughts add command in Terminal adds a thought to the panel.',
