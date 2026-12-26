@@ -46,34 +46,6 @@ struct SettingsGroup<Content: View>: View {
   }
 }
 
-struct SettingsRow<Trailing: View>: View {
-  let title: LocalizedStringKey
-  @ViewBuilder let trailing: Trailing
-
-  var body: some View {
-    HStack(spacing: 12) {
-      Text(title)
-        .font(.system(size: 13))
-        .foregroundStyle(Color(nsColor: .labelColor))
-      Spacer(minLength: 8)
-      trailing
-    }
-    .padding(.horizontal, 12)
-    .frame(minHeight: 44)
-  }
-}
-
-struct RowDivider: View {
-  @Environment(\.colorScheme) private var colorScheme
-
-  var body: some View {
-    Rectangle()
-      .fill(Palette(scheme: colorScheme).divider)
-      .frame(height: 1)
-      .padding(.horizontal, 12)
-  }
-}
-
 struct KeysSettings: View {
   let model: SettingsModel
   @Bindable private var preferences: Preferences

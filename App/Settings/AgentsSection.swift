@@ -49,7 +49,7 @@ private struct CommandLineRow: View {
         HStack(spacing: 8) {
           Text(status)
             .font(.system(size: 13))
-            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+            .foregroundStyle(Color.helpGray)
           switch model.commandLine {
           case .ready:
             EmptyView()
@@ -124,7 +124,7 @@ private struct AgentRow: View {
           if let status {
             Text(verbatim: status)
               .font(.system(size: 13))
-              .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+              .foregroundStyle(Color.helpGray)
           }
           if setup.action == .folder {
             Button("Show in Finder") { model.showStorageInFinder() }

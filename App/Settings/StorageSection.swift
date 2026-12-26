@@ -19,13 +19,13 @@ struct StorageSection: View {
               VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: model.storageText)
                   .font(.system(size: 13))
-                  .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                  .foregroundStyle(Color.helpGray)
                   .lineLimit(1)
                   .truncationMode(.middle)
                 if model.storageMissing {
                   Text("Thoughts can't find this folder. Use Change… to point to it.")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .foregroundStyle(Color.helpGray)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 }

@@ -26,7 +26,7 @@ struct ClipboardAccessRow: View {
       Spacer(minLength: 8)
       Text(Self.title(for: model.clipboardAccess))
         .font(.system(size: 13))
-        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+        .foregroundStyle(Color.helpGray)
       if Self.showsSettingsButton(for: model.clipboardAccess) {
         Button("Open Privacy & Security") { model.openClipboardSettings() }
       }

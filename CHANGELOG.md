@@ -13,6 +13,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Fixed
 
 - A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.
+- Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
 
 ## 1.4.0 (2026-12-13)
 
