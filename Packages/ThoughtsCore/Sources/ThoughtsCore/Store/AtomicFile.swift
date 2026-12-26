@@ -95,7 +95,6 @@ enum AtomicFile {
   ) throws -> FileVersion {
     guard renaming.plain(temp.path, url.path) != 0 else { return staged }
     let refusal = posixError()
-    refreshCachedName(of: url)
     switch Result(catching: { try uncachedInfo(at: url).version }) {
     case .success(staged) where isGone(temp):
       return staged
@@ -103,10 +102,8 @@ enum AtomicFile {
       throw refusal
     case .failure(AtomicFileError.missing) where !isRetry:
       return try replace(url, with: temp, staged: staged, renaming: renaming, isRetry: true)
-    case .failure(AtomicFileError.missing):
-      return try copy(temp, to: url, after: refusal)
     case .failure:
-      throw OnlyCopyLeft(cause: refusal)
+      return try copy(temp, to: url, after: refusal)
     }
   }
 
@@ -157,10 +154,6 @@ enum AtomicFile {
     let cause: ThoughtsError
   }
 
-  private static func refreshCachedName(of url: URL) {
-    _ = try? info(at: url)
-  }
-
   private static func isGone(_ url: URL) -> Bool {
     if case .failure(AtomicFileError.missing) = Result(catching: { try uncachedInfo(at: url) }) {
       return true
@@ -177,11 +170,19 @@ enum AtomicFile {
   private static func reading<Value>(
     _ url: URL, _ body: (FileHandle) throws -> Value
   ) throws -> Value {
-    let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+    var descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+    if descriptor < 0, errno == ENOENT {
+      refreshCachedName(of: url)
+      descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+    }
     guard descriptor >= 0 else { throw openError(url) }
     let handle = FileHandle(fileDescriptor: descriptor)
     defer { try? handle.close() }
     return try body(handle)
+  }
+
+  private static func refreshCachedName(of url: URL) {
+    _ = try? info(at: url)
   }
 
   private static func info(of handle: FileHandle) throws -> DiskInfo {

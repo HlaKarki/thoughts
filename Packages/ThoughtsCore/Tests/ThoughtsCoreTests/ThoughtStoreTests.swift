@@ -235,13 +235,16 @@ func aSaveThatArrivesAlthoughTheDriveReportsAnErrorIsKept(before: String?) throw
   #expect(fx.names() == ["note.md"])
 }
 
-@Test(arguments: [nil, "before"])
-func aSaveThatAnotherWriterOvertakesIsReported(before: String?) throws {
+@Test(arguments: [nil, "before"], [true, false])
+func aSaveThatAnotherWriterOvertakesIsReported(before: String?, losesTheNewFile: Bool) throws {
   let fx = Fixture()
   let file = fx.folder.appendingPathComponent("note.md")
   let old = try before.map { try AtomicFile.write(Data($0.utf8), to: file, target: .new) }
-  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, _ in
-    unlink(temp)
+  var isOvertaken = false
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, final in
+    guard !isOvertaken else { return rename(temp, final) }
+    isOvertaken = true
+    if losesTheNewFile { unlink(temp) }
     _ = fx.write("note.md", "theirs")
     errno = EIO
     return -1
@@ -251,6 +254,7 @@ func aSaveThatAnotherWriterOvertakesIsReported(before: String?) throws {
       Data("text".utf8), to: file, target: old.map { .replacing($0) } ?? .new, renaming: renaming)
   }
   #expect(fx.text(file) == "theirs")
+  #expect(fx.names() == ["note.md"])
 }
 
 @Test func aRefusedChangeIsReportedWhenBothFilesHaveTheSameTimeAndSize() throws {
