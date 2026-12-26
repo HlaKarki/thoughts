@@ -456,7 +456,9 @@ private func refusingExclusiveRename(_: String, _: String) -> Int32 {
   let before = [unclosed, wrongType, binary].map { try! Data(contentsOf: $0) }
 
   #expect(try fx.store.clearDone() == [good.id])
-  try fx.store.delete(["unclosed", "wrongtype", "binary"].map { ThoughtID(rawValue: $0)! })
+  for id in ["unclosed", "wrongtype", "binary"].map({ ThoughtID(rawValue: $0)! }) {
+    #expect(throws: ThoughtsError.changedOnDisk(id)) { try fx.store.delete([id]) }
+  }
   #expect(throws: ThoughtsError.changedOnDisk(ThoughtID(rawValue: "unclosed")!)) {
     try fx.store.setDone(true, for: ThoughtID(rawValue: "unclosed")!, at: Date())
   }

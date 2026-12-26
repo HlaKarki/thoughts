@@ -190,21 +190,29 @@ final class ThoughtActions {
         var landed: [TrashedFile] = []
         do {
           try store.delete(ids, landing: &landed)
-          return Attempt(value: landed.isEmpty ? nil : landed)
+          guard !landed.isEmpty else {
+            throw ThoughtsError.notFound(ids.map(\.rawValue).joined(separator: ", "))
+          }
+          return Attempt(value: landed)
         } catch {
           return Attempt(value: landed.isEmpty ? nil : landed, failure: error)
         }
       },
       rollback: { [list] landed in
-        let gone = Set((landed ?? []).map { $0.original.lastPathComponent })
+        let gone = Self.originalNames(of: landed ?? [])
         list.releaseRemoval(of: names.subtracting(gone))
         list.reselect(selected.filter { !gone.contains($0) }, ifStillOn: neighbor)
       },
       finish: { [self] files in
+        list.releaseRemoval(of: names.subtracting(Self.originalNames(of: files)))
         record(.restore(files))
         let count = files.filter { Self.isThoughtFile($0.original) }.count
         list.confirm(confirmation(count), lingers: true)
       })
+  }
+
+  private static func originalNames(of files: [TrashedFile]) -> Set<String> {
+    Set(files.map { $0.original.lastPathComponent })
   }
 
   private func clearDone() {

@@ -150,7 +150,12 @@ public struct ThoughtStore: Sendable {
 
   public func delete(_ ids: [ThoughtID], landing moved: inout [TrashedFile]) throws {
     for id in ids {
-      guard case .found(let thought) = try locate(id) else { continue }
+      let thought: Thought
+      switch try locate(id) {
+      case .found(let located): thought = located
+      case .malformed: throw ThoughtsError.changedOnDisk(id)
+      case .missing: continue
+      }
       moved.append(try trashed(thought.file))
       if let image = ownImageURL(of: thought), FileManager.default.fileExists(atPath: image.path) {
         moved.append(try trashed(image))

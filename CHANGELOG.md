@@ -22,6 +22,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - New thoughts and screenshots now save when your folder is on a network drive, or on an ExFAT or FAT32 drive like most USB sticks. Before, saving there failed with "Operation not supported".
 - When you change a thought and a network drive refuses to replace its file, Thoughts now saves the change another way. Before, the thought could disappear.
 - When a thought can't be deleted, it now stays selected instead of the one next to it. If your folder is on a drive with no Trash, like most network drives, the panel says so, and you can delete the thought in Finder.
+- When you delete a thought and Thoughts can't read its file, for example because a network drive doesn't answer, the thought now stays in the list and the panel tells you. Before, it disappeared from the list while its file stayed.
 - The message at the bottom of the panel no longer cuts off how to undo what you just did, for example after you delete several thoughts or rename a label.
 - Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
 - When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.

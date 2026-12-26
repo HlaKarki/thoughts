@@ -267,6 +267,66 @@ struct ThoughtActionsTests {
     #expect(model.selection == chosen)
   }
 
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func aThoughtThatCannotBeReadAnymoreStaysInTheListAfterADelete(
+    _ command: KeyCommand
+  ) async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let broken = try rig.fixture.addText("broken by another app", daysAgo: 2)
+    try rig.fixture.addText("next to it", daysAgo: 1)
+    try rig.fixture.reload()
+    let name = broken.file.lastPathComponent
+    try "---\nno closing line\n".write(to: broken.file, atomically: false, encoding: .utf8)
+    model.select(name, extend: false)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "That thought changed on disk")
+    #expect(model.selection == [name])
+    try rig.fixture.reload()
+    #expect(model.visible.contains { $0.fileName == name })
+  }
+
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func aThoughtWhoseFileIsAwayForAMomentStaysInTheListAfterADelete(
+    _ command: KeyCommand
+  ) async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let away = try rig.fixture.addText("away", daysAgo: 2)
+    try rig.fixture.addText("next to it", daysAgo: 1)
+    try rig.fixture.reload()
+    let name = away.file.lastPathComponent
+    let elsewhere = away.file.appendingPathExtension("away")
+    try FileManager.default.moveItem(at: away.file, to: elsewhere)
+    model.select(name, extend: false)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "That thought isn't there anymore")
+    #expect(model.selection == [name])
+    try FileManager.default.moveItem(at: elsewhere, to: away.file)
+    try rig.fixture.reload()
+    #expect(model.visible.contains { $0.fileName == name })
+  }
+
+  @Test func deletingSeveralThoughtsKeepsTheOneWhoseFileIsAwayForAMoment() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    model.panelDidShow()
+    try rig.fixture.addText("here", daysAgo: 2)
+    let away = try rig.fixture.addText("away", daysAgo: 1)
+    try rig.fixture.reload()
+    let elsewhere = away.file.appendingPathExtension("away")
+    try FileManager.default.moveItem(at: away.file, to: elsewhere)
+    model.selection = model.visible.map(\.fileName)
+    rig.actions.perform(.delete)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "Moved to the Trash. Press ⌘Z to put it back.")
+    try FileManager.default.moveItem(at: elsewhere, to: away.file)
+    try rig.fixture.reload()
+    #expect(model.visible.map(\.fileName) == [away.file.lastPathComponent])
+  }
+
   @Test func deletingTheLastThoughtReturnsToTheInput() async throws {
     let rig = try Self.rig()
     let only = try rig.fixture.addText("only", daysAgo: 1)
