@@ -19,6 +19,7 @@ struct AgentsSection: View {
           model.refreshAgents()
           showsAgents = true
         }
+        .accessibilityLabel("Choose an agent")
       }
       RowDivider()
       CommandLineRow(model: model)
@@ -44,14 +45,18 @@ private struct CommandLineRow: View {
       case .ready:
         EmptyView()
       case .missing:
-        Button("Install…") { Task { await model.installCommandLine() } }
-          .disabled(model.isInstallingCommandLine)
+        installButton("Install…", spoken: "Install command line tool")
       case .other:
         if model.commandLine.canReplace {
-          Button("Replace…") { Task { await model.installCommandLine() } }
-            .disabled(model.isInstallingCommandLine)
+          installButton("Replace…", spoken: "Replace command line tool")
         }
       }
     }
+  }
+
+  private func installButton(_ title: LocalizedStringKey, spoken: LocalizedStringKey) -> some View {
+    Button(title) { Task { await model.installCommandLine() } }
+      .disabled(model.isInstallingCommandLine)
+      .accessibilityLabel(spoken)
   }
 }

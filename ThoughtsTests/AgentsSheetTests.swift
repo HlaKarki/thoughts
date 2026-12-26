@@ -214,11 +214,11 @@ struct AgentsSheetTests {
       })
     #expect(
       VoiceOver.names(shownBy: group) == [
-        "Connect an agent, Let Claude, Codex, Cursor and others use your thoughts.", "Choose…",
-        "Command line tool", "Not installed", "Install…",
+        "Connect an agent, Let Claude, Codex, Cursor and others use your thoughts.",
+        "Choose an agent", "Command line tool", "Not installed", "Install command line tool",
       ])
     system.missingApps = ["com.todesktop.230313mzl4w4u92"]
-    VoiceOver.press("Choose…", shownBy: group)
+    VoiceOver.press("Choose an agent", shownBy: group)
     #expect(isOpen)
     #expect(model.missing == [.cursor])
     #expect(model.openFailed == nil)
