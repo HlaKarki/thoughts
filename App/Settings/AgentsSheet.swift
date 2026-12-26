@@ -50,6 +50,7 @@ struct AgentsSheet: View {
     .background {
       Button("", action: closeNoteThenSheet)
         .keyboardShortcut(.cancelAction)
+        .focusable(false)
         .opacity(0)
         .accessibilityHidden(true)
     }

@@ -97,6 +97,25 @@ struct AgentsSheetTests {
       ])
   }
 
+  @Test func tabStopsOnlyAtTheButtonsYouCanSee() throws {
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences())
+    let host = NSHostingView(rootView: AgentsSheet(model: model))
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 440, height: 640), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    window.recalculateKeyViewLoop()
+    var chain: [NSView] = [host]
+    while let next = chain.last?.nextKeyView, !chain.contains(where: { $0 === next }) {
+      chain.append(next)
+    }
+    let tenAppsAndDone = 11
+    #expect(chain.count - 1 == tenAppsAndDone)
+  }
+
   @Test func theSheetSaysWhatIsWrongWithEachApp() throws {
     let lmStudio = try AgentSetupTests.app("0.3.2")
     defer { try? FileManager.default.removeItem(at: lmStudio.deletingLastPathComponent()) }
