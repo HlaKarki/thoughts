@@ -20,7 +20,7 @@ public func errorMessage(for error: Error) -> String {
     message = "The folder is not empty: \(names.joined(separator: ", "))"
   case ThoughtsError.clipboardChanged:
     message = "The clipboard changed"
-  case ThoughtsError.io(let text):
+  case ThoughtsError.noTrash(let text), ThoughtsError.io(let text):
     message = text
   case let error as ValidationError:
     message = error.message

@@ -361,10 +361,13 @@ struct UndoTests {
     let first = try fixture.addText("one", daysAgo: 3)
     let second = try fixture.addText("two", daysAgo: 2)
     let third = try fixture.addText("three", daysAgo: 1)
+    try fixture.addText("not selected", daysAgo: 4)
     try fixture.reload()
+    fixture.model.focus = .list
     fixture.model.selection = [first, second, third].map { $0.file.lastPathComponent }
     actions.perform(.delete)
     await actions.pending?.value
+    #expect(fixture.model.selection == [second, third].map { $0.file.lastPathComponent })
     #expect(fixture.model.feedback?.text == "The Trash is full")
     #expect(fixture.model.feedback?.kind == .message)
     #expect(!FileManager.default.fileExists(atPath: first.file.path))

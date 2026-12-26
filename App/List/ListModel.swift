@@ -359,6 +359,11 @@ final class ListModel {
     return all[(last + 1)...].first(where: { !names.contains($0) })
   }
 
+  func reselect(_ names: [String], ifStillOn neighbor: String?) {
+    guard focus == .list, let neighbor, selection == [neighbor], !names.isEmpty else { return }
+    selection = names
+  }
+
   func start() {
     load()
     mounts.observe { [weak self] in
@@ -1215,6 +1220,8 @@ final class ListModel {
       String(localized: "The folder isn't empty")
     case .clipboardChanged:
       String(localized: "The clipboard changed")
+    case .noTrash:
+      String(localized: "This drive has no Trash. Delete in Finder instead.")
     case .io(let detail):
       detail
     }

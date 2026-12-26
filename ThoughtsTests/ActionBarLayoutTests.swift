@@ -112,9 +112,9 @@ struct ActionBarLayoutTests {
     #expect(abs(actual - expected) <= 2, "bar \(actual) px, reference \(expected) px")
   }
 
-  @Test func aFeedbackLineKeepsItsFullWidth() throws {
-    let bar = Self.bar(
-      saying: Feedback(kind: .message, text: "That image file isn't there anymore"))
+  @Test(arguments: ["That image file isn't there anymore", ListModel.message(for: .noTrash(""))])
+  func aFeedbackLineKeepsItsFullWidth(_ text: String) throws {
+    let bar = Self.bar(saying: Feedback(kind: .message, text: text))
     let narrow = try Self.inkWidth(of: bar, width: 360)
     let wide = try Self.inkWidth(of: bar, width: 1200)
     #expect(narrow == wide)

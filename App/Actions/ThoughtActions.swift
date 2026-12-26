@@ -180,6 +180,7 @@ final class ThoughtActions {
   ) {
     let ids = thoughts.map(\.id)
     let names = Set(thoughts.map { $0.file.lastPathComponent })
+    let selected = list.selection
     let neighbor = list.neighbor(excluding: names)
     list.holdRemoval(of: names)
     list.selection = neighbor.map { [$0] } ?? []
@@ -197,6 +198,7 @@ final class ThoughtActions {
       rollback: { [list] landed in
         let gone = Set((landed ?? []).map { $0.original.lastPathComponent })
         list.releaseRemoval(of: names.subtracting(gone))
+        list.reselect(selected.filter { !gone.contains($0) }, ifStillOn: neighbor)
       },
       finish: { [self] files in
         record(.restore(files))

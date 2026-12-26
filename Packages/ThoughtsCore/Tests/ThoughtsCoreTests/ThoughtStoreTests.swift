@@ -364,6 +364,17 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
   #expect(!fx.trashed.all.contains(text.file))
 }
 
+@Test func aDeleteOnADriveWithNoTrashNamesTheReasonAndKeepsTheThought() throws {
+  let fx = Fixture()
+  let refusal = CocoaError(.featureUnsupported)
+  let store = ThoughtStore(folder: fx.folder, trash: { _ in throw refusal })
+  let thought = fx.addText("on a network drive")
+  #expect(throws: ThoughtsError.noTrash(refusal.localizedDescription)) {
+    try store.delete([thought.id])
+  }
+  #expect(fx.names() == [thought.file.lastPathComponent])
+}
+
 @Test func plainFileGetsFrontMatterOnFirstChange() throws {
   let fx = Fixture()
   let note = fx.write("note.md", "just words\n")

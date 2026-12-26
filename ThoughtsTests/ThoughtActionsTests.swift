@@ -76,7 +76,7 @@ struct ThoughtActionsTests {
     let trashed: FakeTrash
   }
 
-  static func rig() throws -> Rig {
+  static func rig(hasTrash: Bool = true) throws -> Rig {
     let fixture = try ListFixture()
     let log = OpenerLog()
     let board = Throwaway.pasteboard()
@@ -86,7 +86,10 @@ struct ThoughtActionsTests {
     let actions = ThoughtActions(
       list: fixture.model, location: fixture.location,
       pasteboard: PasteboardWriter(pasteboard: board), opener: log.opener,
-      trash: { try trashed.move($0) }, undoManager: undoManager,
+      trash: {
+        guard hasTrash else { throw CocoaError(.featureUnsupported) }
+        return try trashed.move($0)
+      }, undoManager: undoManager,
       now: { ListFixture.now.addingTimeInterval(3600) })
     return Rig(fixture: fixture, actions: actions, log: log, board: board, trashed: trashed)
   }
@@ -231,6 +234,37 @@ struct ThoughtActionsTests {
     try rig.fixture.reload()
     #expect(model.visible.map(\.fileName) == [shot.file.lastPathComponent])
     #expect(!rig.actions.undoManager.canUndo)
+  }
+
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func aDriveWithNoTrashKeepsTheThoughtAndSelectsItAgain(_ command: KeyCommand) async throws {
+    let rig = try Self.rig(hasTrash: false)
+    let model = rig.fixture.model
+    for day in 1...3 { try rig.fixture.addText("thought \(day)", daysAgo: Double(day)) }
+    try rig.fixture.reload()
+    let names = model.visible.map(\.fileName)
+    model.select(names[1], extend: false)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "This drive has no Trash. Delete in Finder instead.")
+    #expect(model.visible.map(\.fileName) == names)
+    #expect(model.selection == [names[1]])
+  }
+
+  @Test(arguments: [KeyCommand.move(-1), .actionsMenu, .edit])
+  func aRefusedDeleteLeavesTheSelectionToWhatCameNext(_ next: KeyCommand) async throws {
+    let rig = try Self.rig(hasTrash: false)
+    let model = rig.fixture.model
+    for day in 1...3 { try rig.fixture.addText("thought \(day)", daysAgo: Double(day)) }
+    try rig.fixture.reload()
+    let names = model.visible.map(\.fileName)
+    model.select(names[2], extend: false)
+    rig.actions.perform(.delete)
+    model.perform(next)
+    let chosen = model.selection
+    await rig.actions.pending?.value
+    #expect(!chosen.contains(names[2]))
+    #expect(model.selection == chosen)
   }
 
   @Test func deletingTheLastThoughtReturnsToTheInput() async throws {

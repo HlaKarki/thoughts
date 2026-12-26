@@ -370,7 +370,13 @@ extension ThoughtStore {
   }
 
   private func trashed(_ url: URL) throws -> TrashedFile {
-    let landed = try wrapped { try trash(url) }
+    let landed = try wrapped {
+      do {
+        return try trash(url)
+      } catch let error as CocoaError where error.code == .featureUnsupported {
+        throw ThoughtsError.noTrash(error.localizedDescription)
+      }
+    }
     return TrashedFile(original: url, trashed: landed)
   }
 
