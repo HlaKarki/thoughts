@@ -173,11 +173,13 @@ With a thought selected:
 | Key | What it does |
 | --- | --- |
 | ↑ ↓ | Move the selection. Hold Shift to select more than one. |
+| ⌘A | Select every thought shown. |
 | Return | Edit the text. Return saves and Esc cancels. |
 | ⌘Return | Mark done, or mark not done. |
 | ⌘L | Add or remove labels. |
 | Space | Preview the thought. |
 | ⌘C | Copy. |
+| ⌘X | Cut. Thoughts copies the thought and moves its file to the Trash, and ⌘Z puts it back. |
 | ⇧⌘C | Copy the file path. |
 | ⌘O | Open the original: the page or app it came from. |
 | ⌘R | Show in Finder. |
