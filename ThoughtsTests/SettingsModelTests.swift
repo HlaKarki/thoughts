@@ -108,26 +108,6 @@ struct SettingsModelTests {
       ])
   }
 
-  @Test func theSettingsButtonShowsOnlyWhereTheListHasThoughts() {
-    #expect(!ClipboardAccessRow.showsSettingsButton(for: .alwaysAllow))
-    #expect(ClipboardAccessRow.showsSettingsButton(for: .alwaysDeny))
-    #expect(ClipboardAccessRow.showsSettingsButton(for: .default))
-  }
-
-  @Test func thePasteRowKeepsItsHeightWithOrWithoutTheButton() throws {
-    func height(_ access: NSPasteboard.AccessBehavior) throws -> CGFloat {
-      let system = FakeSystem()
-      system.access = access
-      let model = try SettingsFixtures.settings(
-        system: system, preferences: SettingsFixtures.preferences())
-      return NSHostingView(rootView: ClipboardAccessRow(model: model)).fittingSize.height
-    }
-    let allowed = try height(.alwaysAllow)
-    #expect(allowed > 0)
-    #expect(try height(.default) == allowed)
-    #expect(try height(.alwaysDeny) == allowed)
-  }
-
   private func trailingInk<Content: View>(of content: Content) throws -> CGFloat {
     let width: CGFloat = 460
     let hosting = NSHostingView(rootView: content.frame(width: width))
@@ -161,12 +141,24 @@ struct SettingsModelTests {
     #expect(abs(status - button) <= 1)
   }
 
-  @Test func theSummonKeyEndsWhereTheTogglesEnd() throws {
+  @Test func everyControlEndsWhereTheSwitchesEnd() throws {
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences())
     let toggle = try trailingInk(
-      of: SettingsRow(title: "Toggle") { Toggle("Toggle", isOn: .constant(true)).labelsHidden() })
-    let summon = try trailingInk(of: SummonKeyRow())
+      of: SettingsRow(title: "Switch") { SettingsSwitch(title: "Switch", isOn: .constant(true)) })
     #expect(toggle > 0)
-    #expect(abs(summon - toggle) <= 1)
+    let rows: [(String, AnyView)] = [
+      ("summon key", AnyView(ShortcutRow(title: "Summon key", name: .summon))),
+      ("storage menu", AnyView(StorageSection(model: model))),
+      (
+        "stop button",
+        AnyView(WatchedFolderRow(path: "~/Shots") { StopWatchingButton(path: "~/Shots") {} })
+      ),
+    ]
+    for (name, row) in rows {
+      let end = try trailingInk(of: row)
+      #expect(abs(end - toggle) <= 1, "the \(name) ends at \(end), the switch at \(toggle)")
+    }
   }
 
   @Test func addedFoldersSkipDuplicatesOfTheScreenshotLocation() async throws {
@@ -181,10 +173,11 @@ struct SettingsModelTests {
     #expect(model.preferences.watchedFolders == [shots])
   }
 
-  @Test func addingAFolderThatIsAlreadyWatchedSaysSo() async throws {
+  @Test func addingAFolderThatIsAlreadyWatchedSaysSoOnScreenAndToVoiceOver() async throws {
     let system = FakeSystem()
+    let spoken = CallLog()
     let model = try SettingsFixtures.settings(
-      system: system, preferences: SettingsFixtures.preferences())
+      system: system, preferences: SettingsFixtures.preferences(), announce: { spoken.add($0) })
     let shots = URL(fileURLWithPath: "/example/home/Pictures/Shots", isDirectory: true)
     system.picks = [model.screenshotFolder, shots, shots]
     await model.addWatchedFolder()
@@ -193,24 +186,22 @@ struct SettingsModelTests {
     #expect(model.watchedFolderNote == nil)
     await model.addWatchedFolder()
     #expect(model.watchedFolderNote == "That folder is already watched")
-    #expect(model.selectedFolder == shots)
-    model.removeSelectedFolder()
+    #expect(
+      spoken.events == ["Screenshots are already watched", "That folder is already watched"])
+    model.removeWatchedFolder(shots)
     #expect(model.watchedFolderNote == nil)
   }
 
-  @Test func theScreenshotLocationRowCannotBeRemoved() async throws {
-    let system = FakeSystem()
+  @Test func onlyAnAddedFolderCanBeRemoved() throws {
     let model = try SettingsFixtures.settings(
-      system: system, preferences: SettingsFixtures.preferences())
+      system: FakeSystem(), preferences: SettingsFixtures.preferences())
     let shots = URL(fileURLWithPath: "/example/home/Pictures/Shots", isDirectory: true)
-    system.picks = [shots]
-    await model.addWatchedFolder()
-    model.selectedFolder = model.screenshotFolder
-    model.removeSelectedFolder()
-    #expect(model.preferences.watchedFolders == [shots])
-    model.selectedFolder = shots
-    model.removeSelectedFolder()
-    #expect(model.preferences.watchedFolders.isEmpty)
+    let work = URL(fileURLWithPath: "/Volumes/Work/Shots", isDirectory: true)
+    model.preferences.watchedFolders = [shots, work]
+    model.removeWatchedFolder(model.screenshotFolder)
+    #expect(model.preferences.watchedFolders == [shots, work])
+    model.removeWatchedFolder(shots)
+    #expect(model.preferences.watchedFolders == [work])
   }
 
   @Test func loginToggleFollowsTheService() throws {

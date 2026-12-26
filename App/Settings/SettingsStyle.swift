@@ -9,7 +9,6 @@ struct Palette {
   var settingsWindow: Color { isDark ? Color(white: 0.118) : Color(white: 0.949) }
   var group: Color { isDark ? Color(white: 0.165) : .white }
   var divider: Color { isDark ? Color(white: 0.2) : Color(white: 0.933) }
-  var selection: Color { isDark ? Color(white: 0.212) : Color(white: 0.929) }
 }
 
 extension Modifier {

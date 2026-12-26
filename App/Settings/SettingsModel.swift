@@ -20,7 +20,6 @@ final class SettingsModel {
   private(set) var outdated: Set<Agent> = []
   private(set) var failures: [SettingsFailure] = []
   var isShown = false
-  var selectedFolder: URL?
   @ObservationIgnored private let services: SystemServices
   @ObservationIgnored private let login: LoginControl
   @ObservationIgnored private let storage: StorageMover
@@ -37,6 +36,7 @@ final class SettingsModel {
   @ObservationIgnored var onStorageRepointed: @MainActor () -> Void = {}
   @ObservationIgnored var hooks = FrontReturn.Hooks()
   @ObservationIgnored private let folderQueue = BlockingQueue("thoughts.settings.folders")
+  @ObservationIgnored private let announce: @MainActor (String) -> Void
 
   init(
     preferences: Preferences,
@@ -54,7 +54,8 @@ final class SettingsModel {
       "Thoughts", isDirectory: true),
     searchFolders: [URL] = CommandLineLink.searchFolders,
     screenshots: ScreenshotLocation = ScreenshotLocation(),
-    home: URL = FileManager.default.homeDirectoryForCurrentUser
+    home: URL = FileManager.default.homeDirectoryForCurrentUser,
+    announce: @escaping @MainActor (String) -> Void = LabelAnnouncement.post
   ) {
     self.preferences = preferences
     self.services = services
@@ -70,6 +71,7 @@ final class SettingsModel {
     self.bundleFolder = bundleFolder
     self.searchFolders = searchFolders
     self.home = home
+    self.announce = announce
     loginStatus = login.status()
     storageFolder = (try? storage.current()) ?? home.appendingPathComponent("Thoughts")
     clipboardAccess = services.pasteboardAccess()
@@ -84,11 +86,6 @@ final class SettingsModel {
   var screenshotFolder: URL { screenshots.folder }
 
   var loginIsOn: Bool { loginStatus != .off }
-
-  var removableSelection: URL? {
-    guard let selected = selectedFolder else { return nil }
-    return preferences.watchedFolders.first { Self.same($0, selected) }
-  }
 
   func refresh() {
     loginStatus = login.status()
@@ -233,19 +230,12 @@ final class SettingsModel {
   func addWatchedFolder() async {
     let message = String(localized: "Choose a folder to watch for new images")
     guard let folder = await services.chooseFolder(message, screenshotFolder) else { return }
-    let known = [screenshotFolder] + preferences.watchedFolders
-    if let existing = known.first(where: { Self.same($0, folder) }) {
-      if Self.same(existing, screenshotFolder) {
-        watchedFolderNote = String(localized: "Screenshots are already watched")
-      } else {
-        watchedFolderNote = String(localized: "That folder is already watched")
-        selectedFolder = existing
-      }
+    watchedFolderNote = noteWhenWatched(folder)
+    if let watchedFolderNote {
+      announce(watchedFolderNote)
       return
     }
-    watchedFolderNote = nil
     preferences.watchedFolders.append(folder)
-    selectedFolder = folder
     guard preferences.offersEnabled else { return }
     let read = services.readFolder
     let done = hooks.read()
@@ -253,11 +243,21 @@ final class SettingsModel {
     done()
   }
 
-  func removeSelectedFolder() {
-    guard let target = removableSelection else { return }
-    preferences.watchedFolders.removeAll { Self.same($0, target) }
-    selectedFolder = nil
+  func removeWatchedFolder(_ folder: URL) {
+    guard isAdded(folder) else { return }
+    preferences.watchedFolders.removeAll { Self.same($0, folder) }
     watchedFolderNote = nil
+  }
+
+  private func noteWhenWatched(_ folder: URL) -> String? {
+    if Self.same(folder, screenshotFolder) {
+      return String(localized: "Screenshots are already watched")
+    }
+    return isAdded(folder) ? String(localized: "That folder is already watched") : nil
+  }
+
+  private func isAdded(_ folder: URL) -> Bool {
+    preferences.watchedFolders.contains { Self.same($0, folder) }
   }
 
   func moveStorage() async {

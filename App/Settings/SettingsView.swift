@@ -16,29 +16,35 @@ struct SettingsView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 18) {
-        SettingsGroup(title: "Keys") { KeysSettings(model: model) }
-        SettingsGroup(title: "Saving") { SavingSettings(model: model) }
-        SettingsGroup(title: "Panel") { PanelSettings(model: model) }
-        SettingsGroup(title: "Agents") {
-          AgentsSection(model: model, showsAgents: $showsAgents)
-        }
+    ScrollView { SettingsPage(model: model, showsAgents: $showsAgents) }
+      .frame(width: Self.size.width, height: Self.size.height)
+      .background(Palette(scheme: colorScheme).settingsWindow)
+      .sheet(isPresented: $showsAgents) {
+        AgentsSheet(model: model).presentationPreventsAppTermination(false)
       }
-      .padding(.horizontal, 22)
-      .padding(.top, 8)
-      .padding(.bottom, 22)
+      .alert(failure?.title ?? "", isPresented: showsFailure, presenting: failure) { _ in
+        Button("OK") {}
+      } message: {
+        Text(verbatim: $0.message)
+      }
+  }
+}
+
+struct SettingsPage: View {
+  let model: SettingsModel
+  @Binding var showsAgents: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 24) {
+      SettingsGroup(title: "Shortcuts") { KeysSettings(model: model) }
+      SettingsGroup(title: "Capture") { SavingSettings(model: model) }
+      SettingsGroup(title: "Storage") { StorageSection(model: model) }
+      SettingsGroup(title: "General") { PanelSettings(model: model) }
+      SettingsGroup(title: "Agents") { AgentsSection(model: model, showsAgents: $showsAgents) }
     }
-    .frame(width: Self.size.width, height: Self.size.height)
-    .background(Palette(scheme: colorScheme).settingsWindow)
-    .sheet(isPresented: $showsAgents) {
-      AgentsSheet(model: model).presentationPreventsAppTermination(false)
-    }
-    .alert(failure?.title ?? "", isPresented: showsFailure, presenting: failure) { _ in
-      Button("OK") {}
-    } message: {
-      Text(verbatim: $0.message)
-    }
+    .padding(.horizontal, 22)
+    .padding(.top, 8)
+    .padding(.bottom, 22)
   }
 }
 
@@ -47,11 +53,12 @@ struct SettingsGroup<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 8) {
       Text(title)
-        .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(Color(nsColor: .labelColor))
         .padding(.leading, 4)
+        .accessibilityAddTraits(.isHeader)
       SettingsCard { content }
     }
   }
@@ -72,52 +79,41 @@ struct SettingsCard<Content: View>: View {
 }
 
 struct KeysSettings: View {
-  let model: SettingsModel
   @Bindable private var preferences: Preferences
 
   init(model: SettingsModel) {
-    self.model = model
     preferences = model.preferences
   }
 
   var body: some View {
-    SummonKeyRow()
+    ShortcutRow(title: "Summon key", name: .summon)
     RowDivider()
     SettingsRow(title: "Capture gesture") {
-      HStack(spacing: 8) {
-        if preferences.captureMethod == .shortcut {
-          ShortcutRecorder(for: .capture).frame(width: 130)
-        }
-        MethodPicker(selection: $preferences.captureMethod).frame(width: 160)
-      }
+      MethodPicker(selection: $preferences.captureMethod)
+        .frame(width: ShortcutRow.fieldWidth, alignment: .trailing)
+    }
+    if preferences.captureMethod == .shortcut {
+      RowDivider()
+      ShortcutRow(title: "Shortcut", name: .capture)
     }
   }
 }
 
-struct SummonKeyRow: View {
+struct ShortcutRow: View {
+  static let fieldWidth: CGFloat = 170
+
+  let title: LocalizedStringKey
+  let name: KeyboardShortcuts.Name
+
   var body: some View {
-    SettingsRow(title: "Summon key") {
-      ShortcutRecorder(for: .summon).fixedSize()
+    SettingsRow(title: title) {
+      ShortcutRecorder(for: name).frame(width: Self.fieldWidth).accessibilityLabel(title)
     }
   }
 }
 
 struct SavingSettings: View {
   let model: SettingsModel
-
-  var body: some View {
-    OffersSettings(model: model)
-    RowDivider()
-    WatchedFoldersSection(model: model)
-    RowDivider()
-    SoundSetting(preferences: model.preferences)
-    RowDivider()
-    StorageSection(model: model)
-  }
-}
-
-private struct OffersSettings: View {
-  let model: SettingsModel
   @Bindable private var preferences: Preferences
 
   init(model: SettingsModel) {
@@ -125,51 +121,21 @@ private struct OffersSettings: View {
     preferences = model.preferences
   }
 
-  private var explanation: LocalizedStringKey {
-    switch model.clipboardAccess {
-    case .alwaysAllow:
-      "A small offer appears when you copy an image."
-    case .alwaysDeny:
-      "A small offer appears when you copy an image. It shows no preview because Thoughts is set to Deny in System Settings under Privacy & Security, Paste from Other Apps."
-    default:
-      "A small offer appears when you copy an image. It shows a preview only if Thoughts may paste from other apps: choose Allow Paste when macOS asks, or set Thoughts to Allow in System Settings under Privacy & Security, Paste from Other Apps."
-    }
-  }
-
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top, spacing: 12) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Offer to keep copied images")
-            .font(.system(size: 13))
-            .foregroundStyle(Color(nsColor: .labelColor))
-          Text(explanation)
-            .font(.system(size: 12))
-            .lineSpacing(2)
-            .foregroundStyle(Color.helpGray)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: 0)
-        Toggle("Offer to keep copied images", isOn: $preferences.offersEnabled)
-          .labelsHidden()
-          .toggleStyle(.switch)
-      }
-      .padding(.horizontal, 12)
-      .padding(.top, 12)
-      .padding(.bottom, 8)
-      ClipboardAccessRow(model: model)
+    SettingsRow(
+      title: "Offer to keep copied images",
+      note: .help(String(localized: "A small offer appears when you copy an image."))
+    ) {
+      SettingsSwitch(title: "Offer to keep copied images", isOn: $preferences.offersEnabled)
     }
-  }
-}
-
-private struct SoundSetting: View {
-  @Bindable var preferences: Preferences
-
-  var body: some View {
+    RowDivider()
+    ClipboardAccessRow(model: model).disabled(!preferences.offersEnabled)
+    RowDivider()
+    WatchedFoldersSection(model: model).disabled(!preferences.offersEnabled)
+    RowDivider()
     SettingsRow(title: "Play a sound when a thought is saved") {
-      Toggle("Play a sound when a thought is saved", isOn: $preferences.soundEnabled)
-        .labelsHidden()
-        .toggleStyle(.switch)
+      SettingsSwitch(
+        title: "Play a sound when a thought is saved", isOn: $preferences.soundEnabled)
     }
   }
 }
@@ -183,61 +149,29 @@ struct PanelSettings: View {
     preferences = model.preferences
   }
 
+  private var needsApproval: Bool { model.loginStatus == .requiresApproval }
+
   var body: some View {
-    MenuBarIconSetting(preferences: preferences)
+    SettingsRow(
+      title: "Show Thoughts in the menu bar",
+      note: MenuBarCopy.settingsExplanation(iconShown: preferences.showsMenuBarIcon)
+        .map(RowNote.help),
+      keepsTwoLines: true
+    ) {
+      SettingsSwitch(title: "Show Thoughts in the menu bar", isOn: $preferences.showsMenuBarIcon)
+    }
     RowDivider()
-    SettingsRow(title: "Open at login") {
-      Toggle(
-        "Open at login",
-        isOn: Binding(get: { model.loginIsOn }, set: { model.setLogin($0) })
-      )
-      .labelsHidden()
-      .toggleStyle(.switch)
-    }
-    if model.loginStatus == .requiresApproval {
-      LoginApprovalRow(model: model)
-    }
-  }
-}
-
-struct MenuBarIconSetting: View {
-  @Bindable var preferences: Preferences
-
-  var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Show Thoughts in the menu bar")
-          .font(.system(size: 13))
-          .foregroundStyle(Color(nsColor: .labelColor))
-        Text(verbatim: MenuBarCopy.settingsExplanation(iconShown: preferences.showsMenuBarIcon))
-          .font(.system(size: 12))
-          .lineSpacing(2)
-          .foregroundStyle(Color.helpGray)
-          .fixedSize(horizontal: false, vertical: true)
+    SettingsRow(
+      title: "Open at login",
+      note: needsApproval ? .help(String(localized: "macOS needs your approval first.")) : nil,
+      keepsTwoLines: true
+    ) {
+      if needsApproval {
+        Button("Open Login Items") { model.openLoginSettings() }
       }
-      Spacer(minLength: 0)
-      Toggle("Show Thoughts in the menu bar", isOn: $preferences.showsMenuBarIcon)
-        .labelsHidden()
-        .toggleStyle(.switch)
+      SettingsSwitch(
+        title: "Open at login",
+        isOn: Binding(get: { model.loginIsOn }, set: { model.setLogin($0) }))
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 12)
-  }
-}
-
-private struct LoginApprovalRow: View {
-  let model: SettingsModel
-
-  var body: some View {
-    HStack(spacing: 12) {
-      Text("macOS needs your approval before Thoughts can open at login.")
-        .font(.system(size: 12))
-        .foregroundStyle(Color.helpGray)
-        .fixedSize(horizontal: false, vertical: true)
-      Spacer(minLength: 0)
-      Button("Open Login Items") { model.openLoginSettings() }
-    }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 10)
   }
 }

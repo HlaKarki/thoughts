@@ -192,13 +192,14 @@ enum SettingsFixtures {
     adminShell: AdminShell = AdminShell { _ in }, bundle: URL = bundle, helper: URL = helper,
     searchFolders: [URL] = [home.appendingPathComponent("bin", isDirectory: true)],
     bundleFolder: URL = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "thoughts.tests.mcpb.\(UUID().uuidString)", isDirectory: true)
+      "thoughts.tests.mcpb.\(UUID().uuidString)", isDirectory: true),
+    announce: @escaping @MainActor (String) -> Void = { _ in }
   ) throws -> SettingsModel {
     SettingsModel(
       preferences: preferences, services: system.services, login: login.control, storage: mover,
       pasteboard: pasteboard ?? PasteboardWriter(pasteboard: Throwaway.pasteboard()),
       adminShell: adminShell, bundle: bundle, helper: helper, serverName: "thoughts",
       version: "1.4.0", bundleFolder: bundleFolder, searchFolders: searchFolders,
-      screenshots: try screenshots(), home: home)
+      screenshots: try screenshots(), home: home, announce: announce)
   }
 }

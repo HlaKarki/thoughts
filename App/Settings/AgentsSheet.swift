@@ -19,6 +19,7 @@ struct AgentsSheet: View {
         Text("Connect an agent")
           .font(.system(size: 13, weight: .semibold))
           .foregroundStyle(Color(nsColor: .labelColor))
+          .accessibilityAddTraits(.isHeader)
         Text("Agents can list, add, search and edit your thoughts.")
           .font(.system(size: 12))
           .foregroundStyle(Color.helpGray)

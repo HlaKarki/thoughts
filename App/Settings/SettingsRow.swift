@@ -33,6 +33,7 @@ struct SettingsRow<Trailing: View>: View {
       }
       .fixedSize(horizontal: false, vertical: true)
       .padding(.vertical, 7)
+      .dimmedWhenDisabled()
       .accessibilityElement(children: .combine)
       Spacer(minLength: 8)
       HStack(spacing: 8) { trailing }
@@ -68,7 +69,18 @@ struct RowStatusText: View {
     }
     .font(.system(size: 13))
     .fixedSize()
+    .dimmedWhenDisabled()
   }
+}
+
+extension View {
+  func dimmedWhenDisabled() -> some View { modifier(DimmedWhenDisabled()) }
+}
+
+private struct DimmedWhenDisabled: ViewModifier {
+  @Environment(\.isEnabled) private var isEnabled
+
+  func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.5) }
 }
 
 private struct WarningText: View {
@@ -79,8 +91,22 @@ private struct WarningText: View {
       Image(systemName: "exclamationmark.triangle.fill")
         .foregroundStyle(Color(nsColor: .systemOrange))
         .accessibilityHidden(true)
-      Text(verbatim: text).foregroundStyle(Color(nsColor: .labelColor))
+      Text(verbatim: text)
+        .foregroundStyle(Color(nsColor: .labelColor))
+        .lineLimit(nil)
     }
+  }
+}
+
+struct SettingsSwitch: View {
+  let title: LocalizedStringKey
+  @Binding var isOn: Bool
+
+  var body: some View {
+    Toggle(title, isOn: $isOn)
+      .labelsHidden()
+      .toggleStyle(.switch)
+      .controlSize(.small)
   }
 }
 

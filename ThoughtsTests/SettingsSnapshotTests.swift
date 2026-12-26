@@ -42,20 +42,22 @@ struct SettingsSnapshotTests {
     return model
   }
 
+  static func folder(_ path: String) -> URL {
+    SettingsFixtures.home.appendingPathComponent(path, isDirectory: true)
+  }
+
   static func settings(
-    login: LoginStatus = .on, method: CaptureMethod = .doubleTap(.shift), withFolder: Bool = true
+    system: FakeSystem = FakeSystem(), access: NSPasteboard.AccessBehavior = .ask,
+    login: LoginStatus = .on, mover: StorageMover = SettingsFixtures.mover(),
+    watched: [URL] = [folder("Pictures/Shots")]
   ) throws -> SettingsModel {
     let preferences = try SettingsFixtures.preferences()
-    preferences.captureMethod = method
-    preferences.soundEnabled = false
-    if withFolder {
-      preferences.watchedFolders = [URL(fileURLWithPath: "/example/home/Pictures/Screenshots")]
-    }
+    preferences.watchedFolders = watched
     let fakeLogin = FakeLogin()
     fakeLogin.status = login
-    let system = FakeSystem()
-    system.access = .ask
-    return try SettingsFixtures.settings(system: system, preferences: preferences, login: fakeLogin)
+    system.access = access
+    return try SettingsFixtures.settings(
+      system: system, preferences: preferences, login: fakeLogin, mover: mover)
   }
 
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
@@ -108,40 +110,78 @@ struct SettingsSnapshotTests {
       name: "first-run-5-clipboard-shortcut")
   }
 
+  static func checkPage(
+    _ model: SettingsModel, appearance: NSAppearance.Name, name: String
+  ) throws {
+    try checkFitted(
+      SettingsPage(model: model, showsAgents: .constant(false)).frame(width: 520)
+        .background(SettingsBackdrop()),
+      appearance: appearance, name: name)
+  }
+
+  static func checkGroup<Rows: View>(
+    _ title: LocalizedStringKey, appearance: NSAppearance.Name, name: String,
+    @ViewBuilder rows: () -> Rows
+  ) throws {
+    try checkFitted(
+      SettingsGroup(title: title, content: rows).frame(width: 476).padding(11)
+        .background(SettingsBackdrop()),
+      appearance: appearance, name: name)
+  }
+
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-  func settingsWindowAndSections(_ appearance: NSAppearance.Name) throws {
-    let model = try Self.settings()
-    try Self.check(
-      SettingsView(model: model), size: SettingsView.size, appearance: appearance,
-      name: "settings")
-    let width = SettingsView.size.width - 44
-    let sections: [(String, AnyView, CGFloat)] = [
-      (
-        "settings-keys",
-        AnyView(SettingsGroup(title: "Keys") { KeysSettings(model: model) }),
-        150
-      ),
-      (
-        "settings-saving",
-        AnyView(SettingsGroup(title: "Saving") { SavingSettings(model: model) }), 500
-      ),
-      (
-        "settings-panel",
-        AnyView(SettingsGroup(title: "Panel") { PanelSettings(model: model) }), 140
-      ),
-      (
-        "settings-agents",
-        AnyView(
-          SettingsGroup(title: "Agents") {
-            AgentsSection(model: model, showsAgents: .constant(false))
-          }), 150
-      ),
-    ]
-    for (name, view, height) in sections {
-      try Self.check(
-        view.frame(width: width, alignment: .topLeading).padding(11),
-        size: CGSize(width: width + 22, height: height), appearance: appearance, name: name)
+  func settingsPage(_ appearance: NSAppearance.Name) async throws {
+    try Self.checkPage(try Self.settings(), appearance: appearance, name: "settings")
+    let system = FakeSystem()
+    let long = Self.folder("Documents/Research for the winter term/Screenshots of every source")
+    let busy = try Self.settings(
+      system: system, access: .alwaysDeny, login: .requiresApproval,
+      mover: SettingsFixtures.mover(exists: { _ in false }),
+      watched: [Self.folder("Pictures/Shots"), long])
+    busy.preferences.captureMethod = .shortcut
+    busy.preferences.showsMenuBarIcon = false
+    system.picks = [long]
+    await busy.addWatchedFolder()
+    try Self.checkPage(busy, appearance: appearance, name: "settings-every-note")
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func captureStates(_ appearance: NSAppearance.Name) throws {
+    let allowed = try Self.settings(access: .alwaysAllow, watched: [])
+    try Self.checkGroup("Capture", appearance: appearance, name: "settings-capture-allowed") {
+      SavingSettings(model: allowed)
     }
+    let off = try Self.settings()
+    off.preferences.offersEnabled = false
+    try Self.checkGroup("Capture", appearance: appearance, name: "settings-capture-off") {
+      SavingSettings(model: off)
+    }
+  }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+  func storageStates(_ appearance: NSAppearance.Name) async throws {
+    let long = Self.folder(
+      "Documents/Research for the winter term/Thoughts and shots of every source")
+    for (exists, name) in [
+      (true, "settings-storage-long"), (false, "settings-storage-long-missing"),
+    ] {
+      let model = try Self.settings(
+        mover: SettingsFixtures.mover(folder: long, exists: { _ in exists }))
+      try Self.checkGroup("Storage", appearance: appearance, name: name) {
+        StorageSection(model: model)
+      }
+    }
+    let hold = Hold()
+    let system = FakeSystem()
+    system.picks = [long]
+    let moving = try Self.settings(system: system, mover: WindowFrontTests.holdingMover(hold))
+    let move = Task { await moving.moveStorage() }
+    await hold.waitForArrivals(1)
+    try Self.checkGroup("Storage", appearance: appearance, name: "settings-storage-moving") {
+      StorageSection(model: moving)
+    }
+    hold.release()
+    await move.value
   }
 
   static func checkFitted(
@@ -191,45 +231,14 @@ struct SettingsSnapshotTests {
       fileURLWithPath: "/private/var/folders/ab/cd/T/AppTranslocation/1234-5678/d/Thoughts.app")
     let model = try SettingsFixtures.settings(
       system: FakeSystem(), preferences: SettingsFixtures.preferences(), bundle: moved)
-    try Self.check(
-      SettingsGroup(title: "Agents") {
-        AgentsSection(model: model, showsAgents: .constant(false))
-      }
-      .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width - 22, height: 100), appearance: appearance,
-      name: "settings-agents-translocated")
-  }
-
-  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-  func settingsStates(_ appearance: NSAppearance.Name) throws {
-    for (access, name) in [
-      (NSPasteboard.AccessBehavior.alwaysAllow, "allowed"), (.alwaysDeny, "blocked"),
-    ] {
-      let system = FakeSystem()
-      system.access = access
-      let model = try SettingsFixtures.settings(
-        system: system, preferences: SettingsFixtures.preferences())
-      try Self.check(
-        SettingsView(model: model), size: SettingsView.size, appearance: appearance,
-        name: "settings-paste-\(name)")
+    try Self.checkGroup("Agents", appearance: appearance, name: "settings-agents-translocated") {
+      AgentsSection(model: model, showsAgents: .constant(false))
     }
-    let approval = try Self.settings(login: .requiresApproval, method: .off, withFolder: false)
-    try Self.check(
-      SettingsView(model: approval), size: SettingsView.size, appearance: appearance,
-      name: "settings-login-approval")
-    let missing = try SettingsFixtures.settings(
-      system: FakeSystem(), preferences: SettingsFixtures.preferences(),
-      mover: SettingsFixtures.mover(exists: { _ in false }))
-    try Self.check(
-      SettingsGroup(title: "Saving") { StorageSection(model: missing) }
-        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width - 22, height: 90), appearance: appearance,
-      name: "settings-storage-missing")
-    let shortcut = try Self.settings(method: .shortcut)
-    try Self.check(
-      SettingsGroup(title: "Keys") { KeysSettings(model: shortcut) }
-        .frame(width: SettingsView.size.width - 44, alignment: .topLeading).padding(11),
-      size: CGSize(width: SettingsView.size.width - 22, height: 150), appearance: appearance,
-      name: "settings-keys-shortcut")
   }
+}
+
+private struct SettingsBackdrop: View {
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View { Palette(scheme: colorScheme).settingsWindow }
 }

@@ -2,37 +2,28 @@ import AppKit
 import SwiftUI
 
 struct ClipboardAccessRow: View {
-  static let contentHeight: CGFloat = 24
-
   let model: SettingsModel
 
-  static func title(for behavior: NSPasteboard.AccessBehavior) -> LocalizedStringKey {
-    switch behavior {
-    case .alwaysAllow: "Allowed"
-    case .alwaysDeny: "Blocked"
-    default: "Asks permission"
-    }
+  private var note: String {
+    model.clipboardAccess == .alwaysDeny
+      ? String(localized: "Offers show no preview.")
+      : String(localized: "Needed for image previews.")
   }
 
-  static func showsSettingsButton(for behavior: NSPasteboard.AccessBehavior) -> Bool {
-    behavior != .alwaysAllow
+  private var status: String {
+    switch model.clipboardAccess {
+    case .alwaysAllow: String(localized: "Allowed")
+    case .alwaysDeny: String(localized: "Blocked")
+    default: String(localized: "Asks permission")
+    }
   }
 
   var body: some View {
-    HStack(spacing: 12) {
-      Text("Paste from other apps")
-        .font(.system(size: 13))
-        .foregroundStyle(Color(nsColor: .labelColor))
-      Spacer(minLength: 8)
-      Text(Self.title(for: model.clipboardAccess))
-        .font(.system(size: 13))
-        .foregroundStyle(Color.helpGray)
-      if Self.showsSettingsButton(for: model.clipboardAccess) {
+    SettingsRow(title: "Paste from other apps", note: .help(note)) {
+      RowStatusText(status: .plain(status))
+      if model.clipboardAccess != .alwaysAllow {
         Button("Open Privacy & Security") { model.openClipboardSettings() }
       }
     }
-    .frame(minHeight: Self.contentHeight)
-    .padding(.horizontal, 12)
-    .padding(.bottom, 12)
   }
 }

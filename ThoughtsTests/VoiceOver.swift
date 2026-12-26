@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Testing
 
 @MainActor
 enum VoiceOver {
@@ -30,10 +31,31 @@ enum VoiceOver {
     elements(in: view, width: width).map(\.name)
   }
 
-  static func press(_ name: String, shownBy hosting: NSView) {
+  static func headings(shownBy hosting: NSView) -> [String] {
     reading(hosting) {
-      let target = leaves(under: hosting).first { $0.element.name == name }?.object
-      _ = target?.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
+      leaves(under: hosting).filter { text($0.object, "accessibilityRole") == "AXHeading" }
+        .map(\.element.name)
+    }
+  }
+
+  static func press(_ name: String, shownBy hosting: NSView) {
+    press(name, shownBy: hosting) { $0.name == name }
+  }
+
+  static func press(_ element: Element, shownBy hosting: NSView) {
+    press(element.name, shownBy: hosting) { $0 == element }
+  }
+
+  private static func press(
+    _ name: String, shownBy hosting: NSView, where matches: (Element) -> Bool
+  ) {
+    reading(hosting) {
+      guard let target = leaves(under: hosting).first(where: { matches($0.element) })?.object
+      else {
+        Issue.record("VoiceOver finds nothing named \(name) to press")
+        return
+      }
+      _ = target.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
     }
   }
 

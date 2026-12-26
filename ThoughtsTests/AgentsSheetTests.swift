@@ -79,6 +79,7 @@ struct AgentsSheetTests {
   @Test func theSheetListsEveryAppAndItsCopyButtonsNameTheApp() throws {
     let model = try SettingsFixtures.settings(
       system: FakeSystem(), preferences: SettingsFixtures.preferences())
+    #expect(VoiceOver.headings(shownBy: sheet(model)) == ["Connect an agent"])
     #expect(
       VoiceOver.names(shownBy: sheet(model)) == [
         "Connect an agent", "Agents can list, add, search and edit your thoughts.",

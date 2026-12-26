@@ -12,6 +12,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ### Changed
 
+- Settings is shorter and sorted into Shortcuts, Capture, Storage, General and Agents. Each watched folder has its own button to stop watching it, and the Storage folder menu has Change… and Show in Finder.
 - When Settings can't move your thoughts, change Open at login or install the `thoughts` command, an alert says what failed and why.
 
 ### Fixed

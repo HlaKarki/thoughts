@@ -19,6 +19,7 @@ struct ShortcutRecorder: NSViewRepresentable {
     let recorder = KeyboardShortcuts.RecorderCocoa(for: name) { shortcut in
       context.coordinator.onChange?(shortcut)
     }
+    recorder.setContentHuggingPriority(.defaultLow, for: .horizontal)
     context.coordinator.watch(recorder)
     return recorder
   }
