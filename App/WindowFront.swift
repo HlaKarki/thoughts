@@ -13,6 +13,7 @@ struct WindowFront {
   func bring(_ window: NSWindow) {
     activateIgnoringOtherApps()
     visibility.revealBeforeOrderingFront()
+    ShortcutRecorder.refuseInitialFocus(in: window)
     makeKey(window)
     orderFrontRegardless(window)
   }

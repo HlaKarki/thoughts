@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 import ThoughtsCore
 
@@ -141,6 +142,26 @@ struct WindowFrontTests {
     controller.show()
     #expect(fronting.events == Self.fromBehindAnotherApp + Self.again)
     #expect(PanelHarness.ownWindowsOnScreens().isEmpty)
+  }
+
+  @Test func aWindowThatOpensAgainDoesNotStartInItsShortcutField() async {
+    let front = WindowFront(
+      visibility: AppVisibility(isHidden: { false }, unhide: {}), activateIgnoringOtherApps: {})
+    let window = NSWindow(
+      contentRect: CGRect(
+        origin: PanelHarness.offscreenFrame().origin, size: CGSize(width: 200, height: 70)),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.animationBehavior = .none
+    window.contentView = NSHostingView(rootView: ShortcutRecorder(for: .summon).padding(20))
+    window.layoutIfNeeded()
+    for _ in 1...2 {
+      await Task {}.value
+      front.bring(window)
+      #expect(window.isVisible)
+      #expect(window.firstResponder === window)
+      window.close()
+    }
   }
 
   @Test func theLaunchFailureAlertComesToTheFrontBeforeItWaitsForAClick() {

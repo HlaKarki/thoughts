@@ -43,6 +43,14 @@ struct ShortcutRecorder: NSViewRepresentable {
     return true
   }
 
+  static func refuseInitialFocus(in window: NSWindow) {
+    var views = [window.contentView].compactMap { $0 }
+    while let view = views.popLast() {
+      (view as? KeyboardShortcuts.RecorderCocoa)?.viewDidMoveToWindow()
+      views += view.subviews
+    }
+  }
+
   @MainActor
   final class Coordinator {
     var onChange: ((KeyboardShortcuts.Shortcut?) -> Void)?
