@@ -186,31 +186,88 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
 @Test func newFilesSaveOnADriveThatCannotRenameExclusively() throws {
   let fx = Fixture()
   let file = fx.folder.appendingPathComponent("new.md")
-  let unsupported: AtomicFile.ExclusiveRename = { _, _ in
-    errno = ENOTSUP
-    return -1
-  }
-  try AtomicFile.write(Data("first".utf8), to: file, target: .new, exclusiveRename: unsupported)
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename)
+  try AtomicFile.write(Data("first".utf8), to: file, target: .new, renaming: renaming)
   #expect(fx.text(file) == "first")
   #expect(throws: AtomicFileError.exists) {
-    try AtomicFile.write(Data("second".utf8), to: file, target: .new, exclusiveRename: unsupported)
+    try AtomicFile.write(Data("second".utf8), to: file, target: .new, renaming: renaming)
   }
   #expect(fx.text(file) == "first")
   #expect(fx.names() == ["new.md"])
 }
 
-@Test func aFailedSaveOnADriveThatCannotRenameExclusivelyLeavesNoFile() throws {
+@Test(arguments: [nil, "before"], [false, true])
+func aFailedSaveLeavesTheFolderAsItWas(before: String?, losesTheNewFile: Bool) throws {
   let fx = Fixture()
-  let file = fx.folder.appendingPathComponent("new.md")
-  let lostOnTheWay: AtomicFile.ExclusiveRename = { temp, _ in
-    unlink(temp)
-    errno = ENOTSUP
+  let file = fx.folder.appendingPathComponent("note.md")
+  let old = try before.map { try AtomicFile.write(Data($0.utf8), to: file, target: .new) }
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, _ in
+    if losesTheNewFile { unlink(temp) }
+    errno = EIO
     return -1
   }
-  #expect(throws: ThoughtsError.io("No such file or directory")) {
-    try AtomicFile.write(Data("text".utf8), to: file, target: .new, exclusiveRename: lostOnTheWay)
+  #expect(throws: ThoughtsError.io("Input/output error")) {
+    try AtomicFile.write(
+      Data("text".utf8), to: file, target: old.map { .replacing($0) } ?? .new, renaming: renaming)
   }
-  #expect(fx.names().isEmpty)
+  #expect(fx.names() == (before == nil ? [] : ["note.md"]))
+  #expect(try before == nil || AtomicFile.info(at: file).version == old)
+}
+
+@Test(arguments: [nil, "before"])
+func aSaveThatArrivesAlthoughTheDriveReportsAnErrorIsKept(before: String?) throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let old = try before.map { try AtomicFile.write(Data($0.utf8), to: file, target: .new) }
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, final in
+    rename(temp, final)
+    errno = ENOENT
+    return -1
+  }
+  try AtomicFile.write(
+    Data("text".utf8), to: file, target: old.map { .replacing($0) } ?? .new, renaming: renaming)
+  #expect(fx.text(file) == "text")
+  #expect(fx.names() == ["note.md"])
+}
+
+@Test func aChangeSurvivesADriveThatDropsTheOldFileAndRefusesTheNewOne() throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let first = try AtomicFile.write(Data("first".utf8), to: file, target: .new)
+  let renaming = AtomicFile.Renaming(plain: { _, final in
+    unlink(final)
+    errno = EBUSY
+    return -1
+  })
+  let second = try AtomicFile.write(
+    Data("second".utf8), to: file, target: .replacing(first), renaming: renaming)
+  #expect(fx.text(file) == "second")
+  #expect(try AtomicFile.info(at: file).version == second)
+  #expect(fx.names() == ["note.md"])
+}
+
+@Test func theOnlyCopyOfAChangeStaysOnTheDrive() throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let first = try AtomicFile.write(Data("first".utf8), to: file, target: .new)
+  let renaming = AtomicFile.Renaming(plain: { temp, final in
+    unlink(final)
+    chmod(temp, 0)
+    errno = EBUSY
+    return -1
+  })
+  #expect(throws: ThoughtsError.io("Resource busy")) {
+    try AtomicFile.write(
+      Data("second".utf8), to: file, target: .replacing(first), renaming: renaming)
+  }
+  let left = fx.folder.appendingPathComponent(try #require(fx.names().first))
+  chmod(left.path, 0o600)
+  #expect(fx.text(left) == "second")
+}
+
+private func refusingExclusiveRename(_: String, _: String) -> Int32 {
+  errno = ENOTSUP
+  return -1
 }
 
 @Test func entriesSortByCreatedAndIncludeMalformed() throws {
