@@ -31,6 +31,19 @@ struct SettingsFailureTests {
     #expect(model.failures.map(\.message) == ["Operation not permitted"])
   }
 
+  @Test(arguments: zip([true, false], [[], ["Operation not permitted"]]))
+  func whileMacOSWaitsForApprovalOnlyAFailedTurnOffShowsAnAlert(
+    enabled: Bool, messages: [String]
+  ) throws {
+    let login = FakeLogin()
+    login.failure = Refused(errorDescription: "Operation not permitted")
+    login.status = .requiresApproval
+    let model = try settings(login: login)
+    model.setLogin(enabled)
+    #expect(model.failures.map(\.message) == messages)
+    #expect(model.loginStatus == .requiresApproval)
+  }
+
   @Test func aFailedInstallSaysWhatFailedAndWhy() async throws {
     let model = try settings(
       shell: AdminShell { _ in throw AdminShell.Failed(message: "Permission denied") })

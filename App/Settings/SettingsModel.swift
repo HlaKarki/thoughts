@@ -220,12 +220,12 @@ final class SettingsModel {
 
   func setLogin(_ enabled: Bool) {
     forgetFailures(.login)
-    do {
-      try login.set(enabled)
-    } catch {
+    let change = Result { try login.set(enabled) }
+    loginStatus = login.status()
+    let rowAsksForApproval = enabled && loginStatus == .requiresApproval
+    if case .failure(let error) = change, !rowAsksForApproval {
       report(.login, error.localizedDescription)
     }
-    loginStatus = login.status()
   }
 
   func openLoginSettings() {
