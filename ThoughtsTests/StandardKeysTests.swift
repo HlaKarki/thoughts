@@ -286,7 +286,7 @@ struct StandardKeysTests {
       #expect(!harness.panel.validateMenuItem(close))
       #expect(!harness.panel.validateMenuItem(minimize))
       #expect(settings.validateMenuItem(close))
-      #expect(settings.validateMenuItem(minimize))
+      #expect(!settings.validateMenuItem(minimize))
       #expect(firstRun.validateMenuItem(close))
       #expect(!firstRun.validateMenuItem(minimize))
       settings.orderOut(nil)

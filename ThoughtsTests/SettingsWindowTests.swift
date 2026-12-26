@@ -1,0 +1,163 @@
+import AppKit
+import SwiftUI
+import Testing
+
+@testable import Thoughts
+
+@MainActor
+@Suite(.throwaway)
+struct SettingsWindowTests {
+  struct Fit: CustomTestStringConvertible, Sendable {
+    let testDescription: String
+    let frame: CGRect
+    let contentHeight: CGFloat
+    let wanted: CGRect
+  }
+
+  nonisolated static let visible = CGRect(x: 100, y: 50, width: 1280, height: 950)
+
+  nonisolated static let fits = [
+    Fit(
+      testDescription: "grows down from its top edge",
+      frame: CGRect(x: 300, y: 300, width: 520, height: 600), contentHeight: 700,
+      wanted: CGRect(x: 300, y: 168, width: 520, height: 732)),
+    Fit(
+      testDescription: "shrinks up to its top edge",
+      frame: CGRect(x: 300, y: 100, width: 520, height: 800), contentHeight: 500,
+      wanted: CGRect(x: 300, y: 368, width: 520, height: 532)),
+    Fit(
+      testDescription: "moves up when it would pass the bottom",
+      frame: CGRect(x: 300, y: 300, width: 520, height: 600), contentHeight: 886,
+      wanted: CGRect(x: 300, y: 50, width: 520, height: 918)),
+    Fit(
+      testDescription: "is never taller than the display",
+      frame: CGRect(x: 300, y: 300, width: 520, height: 600), contentHeight: 1200,
+      wanted: CGRect(x: 300, y: 50, width: 520, height: 950)),
+    Fit(
+      testDescription: "comes down from above the top",
+      frame: CGRect(x: 300, y: 500, width: 520, height: 600), contentHeight: 568,
+      wanted: CGRect(x: 300, y: 400, width: 520, height: 600)),
+    Fit(
+      testDescription: "comes back from past the right edge",
+      frame: CGRect(x: 1200, y: 300, width: 520, height: 600), contentHeight: 568,
+      wanted: CGRect(x: 860, y: 300, width: 520, height: 600)),
+    Fit(
+      testDescription: "comes back from past the left edge",
+      frame: CGRect(x: -200, y: 300, width: 520, height: 600), contentHeight: 568,
+      wanted: CGRect(x: 100, y: 300, width: 520, height: 600)),
+    Fit(
+      testDescription: "rounds up, so part of a point never has to scroll",
+      frame: CGRect(x: 300, y: 400, width: 520, height: 500), contentHeight: 567.3,
+      wanted: CGRect(x: 300, y: 300, width: 520, height: 600)),
+  ]
+
+  @Test(arguments: fits)
+  func theWindowFitsItsPageInsideTheDisplay(_ fit: Fit) {
+    #expect(
+      SettingsWindowFrame.fitting(
+        frame: fit.frame, contentHeight: fit.contentHeight, titleBar: 32, visible: Self.visible)
+        == fit.wanted)
+  }
+
+  static let shortDisplay: ScreenFrames = (
+    CGRect(x: 0, y: 0, width: 1280, height: 800), CGRect(x: 0, y: 70, width: 1280, height: 696)
+  )
+
+  @MainActor
+  final class Rig {
+    let fronting = WindowFrontTests.Fronting()
+    let center = NotificationCenter()
+    let system = FakeSystem()
+    let preferences: Preferences
+    let model: SettingsModel
+    var screens: [ScreenFrames]
+    private(set) lazy var controller = SettingsWindowController(
+      front: fronting.front, notifications: center, screens: { [unowned self] in screens },
+      makeModel: { [model] in model })
+
+    init(screens: [ScreenFrames]) throws {
+      self.screens = screens
+      preferences = try SettingsFixtures.preferences()
+      preferences.watchedFolders = [SettingsFixtures.home.appendingPathComponent("Pictures/Shots")]
+      model = try SettingsFixtures.settings(system: system, preferences: preferences)
+    }
+
+    func shownWindow() throws -> NSWindow {
+      controller.show()
+      return try #require(fronting.windows.last)
+    }
+  }
+
+  @Test func theWindowOpensAsTallAsItsPageAndGrowsWithIt() async throws {
+    let displays = CrossDisplayTests.aWideDisplayBesideALowerLaptop()
+    let rig = try Rig(screens: displays)
+    let window = try rig.shownWindow()
+    #expect(window.contentLayoutRect.size == CGSize(width: 520, height: 886))
+    let top = displays[0].visible.maxY - 100
+    window.setFrameTopLeftPoint(CGPoint(x: displays[0].visible.minX + 200, y: top))
+    rig.preferences.captureMethod = .shortcut
+    let grew = await PanelHarness.waitUntil {
+      window.layoutIfNeeded()
+      return window.contentLayoutRect.height == 931
+    }
+    #expect(grew, "the page is \(window.contentLayoutRect.height) pt tall")
+    #expect(window.frame.maxY == top)
+  }
+
+  @Test func onAShortDisplayTheWindowFillsItAndThePageScrolls() throws {
+    let window = try Rig(screens: [Self.shortDisplay]).shownWindow()
+    #expect(window.frame.minY == 70)
+    #expect(window.frame.height == 696)
+    let scroller = try #require(Self.scroller(in: window))
+    #expect(scroller.documentView?.frame.height == 886)
+  }
+
+  @Test func openingSettingsAgainFitsTheDisplayThatIsThereNow() throws {
+    let rig = try Rig(screens: [CrossDisplayTests.aWideDisplayBesideALowerLaptop()[0]])
+    let window = try rig.shownWindow()
+    let opened = window.frame
+    rig.screens = []
+    #expect(try rig.shownWindow().frame == opened)
+    rig.screens = [Self.shortDisplay]
+    #expect(try rig.shownWindow() === window)
+    #expect(Self.shortDisplay.visible.contains(window.frame))
+    #expect(window.frame.height == 696)
+  }
+
+  @Test func aScrollBarThatAlwaysShowsMovesNoControl() async throws {
+    let window = try Rig(screens: [Self.shortDisplay]).shownWindow()
+    let scroller = try #require(Self.scroller(in: window))
+    let field = try #require(
+      PanelHarness.views(of: NSSearchField.self, in: scroller).first)
+    func edge() -> CGFloat { field.convert(field.bounds, to: nil).maxX }
+    scroller.scrollerStyle = .overlay
+    window.layoutIfNeeded()
+    #expect(scroller.contentView.frame.width == 520)
+    #expect(edge() == 486)
+    scroller.scrollerStyle = .legacy
+    let narrowed = await PanelHarness.waitUntil {
+      window.layoutIfNeeded()
+      return scroller.contentView.frame.width < 520
+    }
+    #expect(narrowed, "the scroll bar takes no room, so this checks nothing")
+    window.layoutIfNeeded()
+    #expect(edge() == 486)
+  }
+
+  @Test func comingBackToThoughtsReadsTheSystemAgainWhileSettingsIsOpen() throws {
+    let rig = try Rig(screens: [Self.shortDisplay])
+    rig.system.access = .ask
+    _ = try rig.shownWindow()
+    rig.system.access = .alwaysAllow
+    rig.fronting.shown = false
+    rig.center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    #expect(rig.model.clipboardAccess == .ask)
+    rig.fronting.shown = true
+    rig.center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    #expect(rig.model.clipboardAccess == .alwaysAllow)
+  }
+
+  private static func scroller(in window: NSWindow) -> NSScrollView? {
+    window.contentView.flatMap { PanelHarness.views(of: NSScrollView.self, in: $0).first }
+  }
+}

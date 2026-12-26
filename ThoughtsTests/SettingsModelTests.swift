@@ -221,6 +221,46 @@ struct SettingsModelTests {
     #expect(!model.loginIsOn)
   }
 
+  @Test func notesStayUntilSettingsOpensAgain() async throws {
+    let system = FakeSystem()
+    system.opens = false
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences())
+    model.openSetup(try AgentSetupTests.setup(.cursor, in: model.setups))
+    system.picks = [model.screenshotFolder]
+    await model.addWatchedFolder()
+    model.reread()
+    #expect(model.openFailed == .cursor)
+    #expect(model.watchedFolderNote == "Screenshots are already watched")
+    model.refresh()
+    #expect(model.openFailed == nil)
+    #expect(model.watchedFolderNote == nil)
+  }
+
+  @Test func aFolderOnItsWayToANewPlaceIsNotMissing() async throws {
+    let hold = Hold()
+    defer { hold.release() }
+    let system = FakeSystem()
+    system.picks = [SettingsFixtures.home.appendingPathComponent("Documents/Thoughts")]
+    let folder = SettingsFixtures.home.appendingPathComponent("Thoughts", isDirectory: true)
+    let isThere = Flag(true)
+    let model = try SettingsFixtures.settings(
+      system: system, preferences: SettingsFixtures.preferences(),
+      mover: StorageMover(
+        current: { folder }, stop: {},
+        apply: { _ in
+          isThere.value = false
+          hold.pass()
+          isThere.value = true
+        }, relocate: { _ in }, restart: {}, exists: { _ in isThere.value }))
+    let moving = Task { await model.moveStorage() }
+    await hold.waitForArrivals(1)
+    model.reread()
+    #expect(!model.storageMissing)
+    hold.release()
+    await moving.value
+  }
+
   @Test func pathsShortenTheHomeFolder() {
     #expect(
       PathText.abbreviated(

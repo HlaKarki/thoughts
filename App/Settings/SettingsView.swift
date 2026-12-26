@@ -3,9 +3,10 @@ import SwiftUI
 import ThoughtsCore
 
 struct SettingsView: View {
-  static let size = CGSize(width: 520, height: 820)
+  static let width: CGFloat = 520
 
   let model: SettingsModel
+  let onContentHeight: @MainActor (CGFloat) -> Void
   @State private var showsAgents = false
   @Environment(\.colorScheme) private var colorScheme
 
@@ -16,17 +17,26 @@ struct SettingsView: View {
   }
 
   var body: some View {
-    ScrollView { SettingsPage(model: model, showsAgents: $showsAgents) }
-      .frame(width: Self.size.width, height: Self.size.height)
-      .background(Palette(scheme: colorScheme).settingsWindow)
-      .sheet(isPresented: $showsAgents) {
-        AgentsSheet(model: model).presentationPreventsAppTermination(false)
-      }
-      .alert(failure?.title ?? "", isPresented: showsFailure, presenting: failure) { _ in
-        Button("OK") {}
-      } message: {
-        Text(verbatim: $0.message)
-      }
+    ScrollView {
+      SettingsPage(model: model, showsAgents: $showsAgents)
+        .frame(width: Self.width)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.height
+        } action: {
+          onContentHeight($0)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .background(Palette(scheme: colorScheme).settingsWindow)
+    .sheet(isPresented: $showsAgents) {
+      AgentsSheet(model: model).presentationPreventsAppTermination(false)
+    }
+    .alert(failure?.title ?? "", isPresented: showsFailure, presenting: failure) { _ in
+      Button("OK") {}
+    } message: {
+      Text(verbatim: $0.message)
+    }
   }
 }
 

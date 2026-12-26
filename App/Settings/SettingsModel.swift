@@ -10,6 +10,7 @@ final class SettingsModel {
   private(set) var storageFolder: URL
   private(set) var storageMissing = false
   private(set) var isMoving = false
+  private(set) var screenshotFolder: URL
   private(set) var watchedFolderNote: String?
   private(set) var clipboardAccess: NSPasteboard.AccessBehavior
   private(set) var commandLine: CommandLineState
@@ -24,6 +25,7 @@ final class SettingsModel {
   @ObservationIgnored private let login: LoginControl
   @ObservationIgnored private let storage: StorageMover
   @ObservationIgnored private let screenshots: ScreenshotLocation
+  @ObservationIgnored private var screenshotsObserver: ScreenshotLocationObserver?
   @ObservationIgnored private let pasteboard: PasteboardWriter
   @ObservationIgnored private let adminShell: AdminShell
   @ObservationIgnored private let helper: URL
@@ -77,23 +79,34 @@ final class SettingsModel {
     clipboardAccess = services.pasteboardAccess()
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
+    screenshotFolder = screenshots.folder
     storageMissing = !storage.exists(storageFolder)
     readAgents()
+    screenshotsObserver = screenshots.observe { [weak self] in self?.readScreenshotFolder() }
   }
 
   var storageText: String { PathText.abbreviated(storageFolder, home: home) }
 
-  var screenshotFolder: URL { screenshots.folder }
-
   var loginIsOn: Bool { loginStatus != .off }
 
   func refresh() {
+    openFailed = nil
+    watchedFolderNote = nil
+    reread()
+  }
+
+  func reread() {
     loginStatus = login.status()
     clipboardAccess = services.pasteboardAccess()
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
-    refreshAgents()
-    readStorage()
+    readScreenshotFolder()
+    readAgents()
+    if !isMoving { readStorage() }
+  }
+
+  private func readScreenshotFolder() {
+    screenshotFolder = screenshots.folder
   }
 
   func refreshAgents() {

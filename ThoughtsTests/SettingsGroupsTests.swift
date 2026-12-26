@@ -134,6 +134,25 @@ struct SettingsGroupsTests {
     #expect(system.opened.count == 1)
   }
 
+  @Test func theScreenshotRowFollowsMacOSWhileSettingsIsOpen() async throws {
+    let macOS = try Throwaway.defaults()
+    let isThere = Flag(true)
+    let model = try SettingsFixtures.settings(
+      system: FakeSystem(), preferences: SettingsFixtures.preferences(),
+      screenshots: ScreenshotLocation(
+        defaults: macOS, home: SettingsFixtures.home, isFolder: { _ in isThere.value }))
+    let card = host { WatchedFoldersSection(model: model) }
+    func row() -> String? {
+      VoiceOver.names(shownBy: card).first { $0.hasSuffix("Screenshot location") }
+    }
+    #expect(row() == "~/Desktop, Screenshot location")
+    macOS.set("~/Pictures", forKey: ScreenshotLocation.key)
+    #expect(await PanelHarness.waitUntil { row() == "~/Pictures, Screenshot location" })
+    isThere.value = false
+    model.reread()
+    #expect(row() == "~/Desktop, Screenshot location")
+  }
+
   @Test func addFolderListsTheFolderAndSaysWhenItIsAlreadyWatched() async throws {
     let system = FakeSystem()
     system.picks = [shots, shots]

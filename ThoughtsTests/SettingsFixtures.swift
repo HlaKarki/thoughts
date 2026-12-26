@@ -193,6 +193,7 @@ enum SettingsFixtures {
     searchFolders: [URL] = [home.appendingPathComponent("bin", isDirectory: true)],
     bundleFolder: URL = FileManager.default.temporaryDirectory.appendingPathComponent(
       "thoughts.tests.mcpb.\(UUID().uuidString)", isDirectory: true),
+    screenshots: ScreenshotLocation? = nil,
     announce: @escaping @MainActor (String) -> Void = { _ in }
   ) throws -> SettingsModel {
     SettingsModel(
@@ -200,6 +201,6 @@ enum SettingsFixtures {
       pasteboard: pasteboard ?? PasteboardWriter(pasteboard: Throwaway.pasteboard()),
       adminShell: adminShell, bundle: bundle, helper: helper, serverName: "thoughts",
       version: "1.4.0", bundleFolder: bundleFolder, searchFolders: searchFolders,
-      screenshots: try screenshots(), home: home, announce: announce)
+      screenshots: try screenshots ?? Self.screenshots(), home: home, announce: announce)
   }
 }
