@@ -277,7 +277,7 @@ struct AgentSetupTests {
     #expect(model.setups.isEmpty)
   }
 
-  @Test func refreshClearsAFailedInstallError() async throws {
+  @Test func openingSettingsAgainKeepsAFailedInstallForTheAlert() async throws {
     let bin = try Self.folder()
     defer { try? FileManager.default.removeItem(at: bin) }
     let shell = AdminShell { _ in throw AdminShell.Failed(message: "Permission denied") }
@@ -285,9 +285,8 @@ struct AgentSetupTests {
       system: FakeSystem(), preferences: SettingsFixtures.preferences(), adminShell: shell,
       searchFolders: [bin])
     await model.installCommandLine()
-    #expect(model.commandLineError == "Permission denied")
     model.refresh()
-    #expect(model.commandLineError == nil)
+    #expect(model.failures.map(\.message) == ["Permission denied"])
   }
 
   @Test func installingTheCommandLineHandlesCancelFailureAndSuccess() async throws {
@@ -308,17 +307,17 @@ struct AgentSetupTests {
 
     outcome.queue = [AdminShell.Cancelled()]
     await model.installCommandLine()
-    #expect(model.commandLineError == nil)
+    #expect(model.failures.isEmpty)
     #expect(model.commandLine == .missing)
 
     outcome.queue = [AdminShell.Failed(message: "Permission denied")]
     await model.installCommandLine()
-    #expect(model.commandLineError == "Permission denied")
+    #expect(model.failures.map(\.message) == ["Permission denied"])
     #expect(model.commandLine == .missing)
 
     outcome.queue = [nil]
     await model.installCommandLine()
-    #expect(model.commandLineError == nil)
+    #expect(model.failures.isEmpty)
     #expect(model.commandLine == .ready)
     #expect(log.events.count == 3)
     #expect(log.events[2].hasPrefix("mkdir -p '/usr/local/bin' && ln -sfn '"))

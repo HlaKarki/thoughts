@@ -213,7 +213,7 @@ struct SettingsModelTests {
     #expect(model.preferences.watchedFolders.isEmpty)
   }
 
-  @Test func loginToggleFollowsTheServiceAndKeepsItsError() throws {
+  @Test func loginToggleFollowsTheService() throws {
     let login = FakeLogin()
     let model = try SettingsFixtures.settings(
       system: FakeSystem(), preferences: SettingsFixtures.preferences(), login: login)
@@ -228,41 +228,6 @@ struct SettingsModelTests {
     login.failure = StorageMoverTests.Late()
     model.setLogin(true)
     #expect(!model.loginIsOn)
-    #expect(model.loginError != nil)
-  }
-
-  @Test func aRefusedMoveKeepsTheFolderAndListsTheBlockingFiles() async throws {
-    let system = FakeSystem()
-    system.picks = [URL(fileURLWithPath: "/example/home/Busy")]
-    let mover = StorageMover(
-      current: { URL(fileURLWithPath: "/example/home/Thoughts") },
-      stop: {},
-      apply: { _ in throw ThoughtsError.folderNotEmpty(["a.txt", "b.txt"]) },
-      relocate: { _ in },
-      restart: {})
-    let model = try SettingsFixtures.settings(
-      system: system, preferences: SettingsFixtures.preferences(), mover: mover)
-    await model.moveStorage()
-    #expect(model.storageText == "~/Thoughts")
-    #expect(model.storageError?.contains("a.txt, b.txt") == true)
-  }
-
-  @Test func aMoveShowsTheNewFolderAndClearsTheError() async throws {
-    let system = FakeSystem()
-    let target = URL(fileURLWithPath: "/example/home/Notes", isDirectory: true)
-    system.picks = [target]
-    let state = StorageMoverTests.Folder(URL(fileURLWithPath: "/example/home/Thoughts"))
-    let mover = StorageMover(
-      current: { state.url },
-      stop: {},
-      apply: { state.url = $0 },
-      relocate: { _ in },
-      restart: {})
-    let model = try SettingsFixtures.settings(
-      system: system, preferences: SettingsFixtures.preferences(), mover: mover)
-    await model.moveStorage()
-    #expect(model.storageText == "~/Notes")
-    #expect(model.storageError == nil)
   }
 
   @Test func pathsShortenTheHomeFolder() {

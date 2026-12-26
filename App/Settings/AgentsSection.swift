@@ -38,29 +38,19 @@ private struct CommandLineRow: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      SettingsRow(title: "Command line tool") {
-        RowStatusText(status: .plain(status))
-        switch model.commandLine {
-        case .ready:
-          EmptyView()
-        case .missing:
-          Button("Install…") { Task { await model.installCommandLine() } }
+    SettingsRow(title: "Command line tool") {
+      RowStatusText(status: .plain(status))
+      switch model.commandLine {
+      case .ready:
+        EmptyView()
+      case .missing:
+        Button("Install…") { Task { await model.installCommandLine() } }
+          .disabled(model.isInstallingCommandLine)
+      case .other:
+        if model.commandLine.canReplace {
+          Button("Replace…") { Task { await model.installCommandLine() } }
             .disabled(model.isInstallingCommandLine)
-        case .other:
-          if model.commandLine.canReplace {
-            Button("Replace…") { Task { await model.installCommandLine() } }
-              .disabled(model.isInstallingCommandLine)
-          }
         }
-      }
-      if let error = model.commandLineError {
-        Text(verbatim: error)
-          .font(.system(size: 11))
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 10)
       }
     }
   }

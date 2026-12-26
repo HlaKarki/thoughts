@@ -7,20 +7,19 @@ final class SettingsModel {
   let preferences: Preferences
   let home: URL
   private(set) var loginStatus: LoginStatus
-  private(set) var loginError: String?
   private(set) var storageFolder: URL
-  private(set) var storageError: String?
   private(set) var storageMissing = false
   private(set) var isMoving = false
   private(set) var watchedFolderNote: String?
   private(set) var clipboardAccess: NSPasteboard.AccessBehavior
   private(set) var commandLine: CommandLineState
-  private(set) var commandLineError: String?
   private(set) var isInstallingCommandLine = false
   private(set) var copied: Agent?
   private(set) var openFailed: Agent?
   private(set) var missing: Set<Agent> = []
   private(set) var outdated: Set<Agent> = []
+  private(set) var failures: [SettingsFailure] = []
+  var isShown = false
   var selectedFolder: URL?
   @ObservationIgnored private let services: SystemServices
   @ObservationIgnored private let login: LoginControl
@@ -96,7 +95,6 @@ final class SettingsModel {
     clipboardAccess = services.pasteboardAccess()
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
-    commandLineError = nil
     refreshAgents()
     readStorage()
   }
@@ -190,15 +188,14 @@ final class SettingsModel {
     guard !isInstallingCommandLine else { return }
     isInstallingCommandLine = true
     defer { isInstallingCommandLine = false }
+    forgetFailures(.commandLine)
     do {
       try await CommandLineLink.install(helper: helper, commandName: serverName, shell: adminShell)
-      commandLineError = nil
     } catch is AdminShell.Cancelled {
-      commandLineError = nil
     } catch let failure as AdminShell.Failed {
-      commandLineError = failure.message
+      report(.commandLine, failure.message)
     } catch {
-      commandLineError = error.localizedDescription
+      report(.commandLine, error.localizedDescription)
     }
     commandLine = CommandLineLink.state(
       helper: helper, commandName: serverName, searchFolders: searchFolders)
@@ -210,11 +207,11 @@ final class SettingsModel {
   }
 
   func setLogin(_ enabled: Bool) {
+    forgetFailures(.login)
     do {
       try login.set(enabled)
-      loginError = nil
     } catch {
-      loginError = error.localizedDescription
+      report(.login, error.localizedDescription)
     }
     loginStatus = login.status()
   }
@@ -271,15 +268,36 @@ final class SettingsModel {
     defer { isMoving = false }
     let done = hooks.read()
     defer { done() }
+    forgetFailures(.move, .folderChange)
+    readStorage()
+    let before = storageFolder
+    let wasMissing = storageMissing
     do {
       storageFolder = try await storage.perform(to: target)
-      storageError = nil
       storageMissing = !storage.exists(storageFolder)
       onStorageRepointed()
     } catch {
       readStorage()
-      storageError = StorageMover.message(for: error)
+      let changed = !Self.same(storageFolder, before)
+      report(changed || wasMissing ? .folderChange : .move, StorageMover.message(for: error))
+      if changed { onStorageRepointed() }
     }
+  }
+
+  func failureToShow(sheetIsOpen: Bool) -> SettingsFailure? {
+    isShown && !sheetIsOpen ? failures.first : nil
+  }
+
+  func dismissFailure() {
+    failures = Array(failures.dropFirst())
+  }
+
+  private func report(_ kind: SettingsFailure.Kind, _ message: String) {
+    failures.append(SettingsFailure(kind: kind, message: message))
+  }
+
+  private func forgetFailures(_ kinds: SettingsFailure.Kind...) {
+    failures.removeAll { kinds.contains($0.kind) }
   }
 
   static func same(_ first: URL, _ second: URL) -> Bool {

@@ -10,14 +10,30 @@ final class SettingsWindowController {
   private let makeModel: @MainActor () -> SettingsModel
   private let front: WindowFront
   private let returns: FrontReturn?
+  private let notifications: NotificationCenter
+  private var observers: [NSObjectProtocol] = []
 
   init(
     front: WindowFront = .live, returns: FrontReturn? = nil,
+    notifications: NotificationCenter = .default,
     makeModel: @escaping @MainActor () -> SettingsModel
   ) {
     self.front = front
     self.returns = returns
+    self.notifications = notifications
     self.makeModel = makeModel
+    observers = [
+      notifications.addObserver(
+        forName: NSWindow.willCloseNotification, object: nil, queue: .main
+      ) { [weak self] note in
+        let window = note.object.map { ObjectIdentifier($0 as AnyObject) }
+        MainActor.assumeIsolated { self?.windowCloses(window) }
+      }
+    ]
+  }
+
+  isolated deinit {
+    for observer in observers { notifications.removeObserver(observer) }
   }
 
   func show() {
@@ -27,6 +43,12 @@ final class SettingsWindowController {
     let window = self.window ?? makeWindow(model: model)
     self.window = window
     front.bring(window)
+    model.isShown = true
+  }
+
+  private func windowCloses(_ closed: ObjectIdentifier?) {
+    guard let window, closed == ObjectIdentifier(window) else { return }
+    model?.isShown = false
   }
 
   private func makeSettingsModel() -> SettingsModel {

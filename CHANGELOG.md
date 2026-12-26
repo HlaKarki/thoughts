@@ -10,10 +10,15 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 - In the list, ⌘A selects every thought shown.
 - In Settings, under Agents, Choose… lists the apps that can use your thoughts. Claude Desktop, LM Studio, Zed, OpenCode and Claude Duet are new in the list, and apps you don't have are at the bottom.
 
+### Changed
+
+- When Settings can't move your thoughts, change Open at login or install the `thoughts` command, an alert says what failed and why.
+
 ### Fixed
 
 - A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.
 - Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
+- When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.
 
 ## 1.4.0 (2026-12-13)
 

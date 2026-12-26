@@ -9,6 +9,12 @@ struct SettingsView: View {
   @State private var showsAgents = false
   @Environment(\.colorScheme) private var colorScheme
 
+  private var failure: SettingsFailure? { model.failureToShow(sheetIsOpen: showsAgents) }
+
+  private var showsFailure: Binding<Bool> {
+    Binding(get: { failure != nil }, set: { if !$0 { model.dismissFailure() } })
+  }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
@@ -27,6 +33,11 @@ struct SettingsView: View {
     .background(Palette(scheme: colorScheme).settingsWindow)
     .sheet(isPresented: $showsAgents) {
       AgentsSheet(model: model).presentationPreventsAppTermination(false)
+    }
+    .alert(failure?.title ?? "", isPresented: showsFailure, presenting: failure) { _ in
+      Button("OK") {}
+    } message: {
+      Text(verbatim: $0.message)
     }
   }
 }
@@ -185,15 +196,6 @@ struct PanelSettings: View {
     }
     if model.loginStatus == .requiresApproval {
       LoginApprovalRow(model: model)
-    }
-    if let error = model.loginError {
-      Text(verbatim: error)
-        .font(.system(size: 11))
-        .foregroundStyle(Color(nsColor: .systemOrange))
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 10)
     }
   }
 }
