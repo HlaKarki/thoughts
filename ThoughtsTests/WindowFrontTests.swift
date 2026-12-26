@@ -476,10 +476,11 @@ struct WindowFrontTests {
   ) async throws {
     let rig = Returning()
     let hold = Hold()
+    let queue = BlockingQueue("thoughts.tests.password")
     defer { hold.release() }
     let model = try rig.settings(
       shell: AdminShell { _ in
-        hold.pass()
+        await queue.run { hold.pass() }
         if cancelled { throw AdminShell.Cancelled() }
         throw AdminShell.Failed(message: "Refused")
       })
