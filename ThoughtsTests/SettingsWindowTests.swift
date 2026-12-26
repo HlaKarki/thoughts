@@ -87,6 +87,12 @@ struct SettingsWindowTests {
       return try #require(fronting.windows.last)
     }
 
+    func drag(_ window: NSWindow, to corner: CGPoint) {
+      window.setFrameTopLeftPoint(corner)
+      center.post(name: NSWindow.didMoveNotification, object: window)
+      window.layoutIfNeeded()
+    }
+
     func anotherWindowTakesTheKeyboard(from window: NSWindow) async -> Bool {
       post(NSWindow.didResignKeyNotification, window)
       return await PanelHarness.waitUntil { window.firstResponder === window }
@@ -207,6 +213,56 @@ struct SettingsWindowTests {
     #expect(try rig.shownWindow().frame == opened)
     rig.screens = [Self.shortDisplay]
     #expect(try rig.shownWindow() === window)
+    #expect(Self.shortDisplay.visible.contains(window.frame))
+    #expect(window.frame.height == 696)
+  }
+
+  private static func aTallDisplayBesideAShortOne() -> (tall: ScreenFrames, short: ScreenFrames) {
+    let tall = CrossDisplayTests.aWideDisplayBesideALowerLaptop()[0]
+    let toItsRight = CGVector(dx: tall.frame.maxX, dy: tall.frame.minY)
+    return (
+      tall,
+      (
+        shortDisplay.frame.offsetBy(dx: toItsRight.dx, dy: toItsRight.dy),
+        shortDisplay.visible.offsetBy(dx: toItsRight.dx, dy: toItsRight.dy)
+      )
+    )
+  }
+
+  @Test func aWindowDraggedToAShorterDisplayLosesHeightThereButNotItsPlace() throws {
+    let displays = Self.aTallDisplayBesideAShortOne()
+    let rig = try Rig(screens: [displays.tall, displays.short])
+    let window = try rig.shownWindow()
+    #expect(window.frame.height == 918)
+    let stops: [(ScreenFrames, CGFloat)] = [(displays.short, 696), (displays.tall, 918)]
+    for (display, height) in stops {
+      let corner = CGPoint(x: display.visible.minX + 200, y: display.visible.maxY - 100)
+      rig.drag(window, to: corner)
+      #expect(window.frame.height == height)
+      #expect(CGPoint(x: window.frame.minX, y: window.frame.maxY) == corner)
+    }
+  }
+
+  @Test func aWindowBetweenTwoDisplaysKeepsTheHeightOfTheOneWithItsTitleBar() throws {
+    let displays = Self.aTallDisplayBesideAShortOne()
+    let rig = try Rig(screens: [displays.tall, displays.short])
+    let window = try rig.shownWindow()
+    let mostlyOverTheShortOne = CGPoint(
+      x: displays.tall.frame.maxX - 130, y: displays.short.frame.maxY + 500)
+    let heights = (1...4).map { _ in
+      rig.drag(window, to: mostlyOverTheShortOne)
+      return window.frame.height
+    }
+    #expect(heights == [918, 918, 918, 918])
+  }
+
+  @Test func theOpenWindowFitsAgainWhenTheDisplaysChange() throws {
+    let rig = try Rig(screens: [CrossDisplayTests.aWideDisplayBesideALowerLaptop()[0]])
+    let window = try rig.shownWindow()
+    #expect(window.frame.height == 918)
+    rig.screens = [Self.shortDisplay]
+    rig.center.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    window.layoutIfNeeded()
     #expect(Self.shortDisplay.visible.contains(window.frame))
     #expect(window.frame.height == 696)
   }

@@ -49,10 +49,10 @@ final class SettingsWindowController {
         controller.keptFocus = window.firstResponder as? NSView
       },
       observe(NSWindow.didBecomeKeyNotification) { $0.restoreFocusClearedByRecorders(in: $1) },
-      notifications.addObserver(
-        forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-      ) { [weak self] _ in
-        MainActor.assumeIsolated { self?.appBecomesActive() }
+      observe(NSWindow.didMoveNotification) { $0.fit($1, keepsItsCorner: true) },
+      observeWhileOpen(NSApplication.didChangeScreenParametersNotification) { $0.fit($1) },
+      observeWhileOpen(NSApplication.didBecomeActiveNotification) { controller, _ in
+        controller.model?.reread()
       },
     ]
   }
@@ -69,6 +69,18 @@ final class SettingsWindowController {
       let posted = note.object.map { ObjectIdentifier($0 as AnyObject) }
       MainActor.assumeIsolated {
         guard let self, let window = self.window, posted == ObjectIdentifier(window) else { return }
+        react(self, window)
+      }
+    }
+  }
+
+  private func observeWhileOpen(
+    _ name: Notification.Name,
+    _ react: @escaping @MainActor (SettingsWindowController, NSWindow) -> Void
+  ) -> NSObjectProtocol {
+    notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, let window = self.window, self.front.isShown(window) else { return }
         react(self, window)
       }
     }
@@ -92,14 +104,15 @@ final class SettingsWindowController {
     window.layoutIfNeeded()
   }
 
-  private func fit(_ window: NSWindow) {
-    guard let contentHeight,
-      let visible = ScreenList.visibleFrame(for: window.frame, among: screens())
-    else { return }
+  private func fit(_ window: NSWindow, keepsItsCorner: Bool = false) {
     let titleBar = window.frame.height - window.contentLayoutRect.height
+    let titleBarFrame = window.frame.divided(atDistance: titleBar, from: .maxYEdge).slice
+    guard let contentHeight,
+      let visible = ScreenList.visibleFrame(for: titleBarFrame, among: screens())
+    else { return }
     let frame = SettingsWindowFrame.fitting(
       frame: window.frame, contentHeight: contentHeight, titleBar: titleBar, visible: visible)
-    window.setFrameTopLeftPoint(CGPoint(x: frame.minX, y: frame.maxY))
+    if !keepsItsCorner { window.setFrameTopLeftPoint(CGPoint(x: frame.minX, y: frame.maxY)) }
     heightConstraint?.constant = frame.height - titleBar
   }
 
@@ -117,11 +130,6 @@ final class SettingsWindowController {
       }
       keptFocus = nil
     }
-  }
-
-  private func appBecomesActive() {
-    guard let window, front.isShown(window) else { return }
-    model?.reread()
   }
 
   private func makeSettingsModel() -> SettingsModel {
