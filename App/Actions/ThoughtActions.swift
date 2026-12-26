@@ -77,9 +77,7 @@ final class ThoughtActions {
       trash(thoughts) { count in
         count == 1
           ? String(localized: "Copied and moved to the Trash. Press ⌘Z to put it back.")
-          : String(
-            localized:
-              "Copied \(count) thoughts and moved them to the Trash. Press ⌘Z to put them back.")
+          : String(localized: "Copied and moved \(count) to the Trash. Press ⌘Z to undo.")
       }
     }
   }
@@ -173,7 +171,7 @@ final class ThoughtActions {
     trash(thoughts) { count in
       count == 1
         ? String(localized: "Moved to the Trash. Press ⌘Z to put it back.")
-        : String(localized: "Moved \(count) thoughts to the Trash. Press ⌘Z to put them back.")
+        : String(localized: "Moved \(count) thoughts to the Trash. Press ⌘Z to undo.")
     }
   }
 
@@ -256,9 +254,8 @@ final class ThoughtActions {
       return String(localized: "Cleared the done thoughts. Press ⌘Z to bring them back.")
     }
     return count == 1
-      ? String(localized: "Cleared 1 done thought in \(label). Press ⌘Z to bring it back.")
-      : String(
-        localized: "Cleared \(count) done thoughts in \(label). Press ⌘Z to bring them back.")
+      ? String(localized: "Cleared 1 done thought in \(label). Press ⌘Z to undo.")
+      : String(localized: "Cleared \(count) done thoughts in \(label). Press ⌘Z to undo.")
   }
 
   private func submitName() {

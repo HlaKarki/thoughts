@@ -159,7 +159,7 @@ struct FeedbackLine: View {
         .foregroundStyle(tint)
       Text(verbatim: feedback.text)
         .lineLimit(1)
-        .truncationMode(.tail)
+        .truncationMode(.middle)
     }
     .font(.system(size: 11))
     .foregroundStyle(Color(nsColor: .secondaryLabelColor))

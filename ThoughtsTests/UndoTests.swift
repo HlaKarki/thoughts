@@ -91,8 +91,7 @@ struct UndoTests {
     model.selection = [second, third].map { $0.file.lastPathComponent }
     rig.actions.perform(.delete)
     await rig.actions.pending?.value
-    #expect(
-      model.feedback?.text == "Moved 2 thoughts to the Trash. Press ⌘Z to put them back.")
+    #expect(model.feedback?.text == "Moved 2 thoughts to the Trash. Press ⌘Z to undo.")
     rig.actions.undoManager.undo()
     try rig.fixture.reload()
     #expect(Self.names(rig).count == 3)
@@ -930,8 +929,7 @@ extension UndoTests {
     rig.actions.perform(.clearDone)
     await rig.actions.pending?.value
     #expect(try Self.stored(rig).map(\.cleared) == [true, true, false, false])
-    #expect(
-      model.feedback?.text == "Cleared 2 done thoughts in agent. Press ⌘Z to bring them back.")
+    #expect(model.feedback?.text == "Cleared 2 done thoughts in agent. Press ⌘Z to undo.")
     rig.actions.undoManager.undo()
     #expect(try Self.stored(rig).allSatisfy { !$0.cleared })
   }

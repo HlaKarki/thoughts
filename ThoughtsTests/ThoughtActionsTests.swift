@@ -213,9 +213,7 @@ struct ThoughtActionsTests {
     rig.actions.perform(.cut)
     #expect(rig.board.string(forType: .string) == "- older\n- Ask the team")
     await rig.actions.pending?.value
-    #expect(
-      model.feedback?.text
-        == "Copied 2 thoughts and moved them to the Trash. Press ⌘Z to put them back.")
+    #expect(model.feedback?.text == "Copied and moved 2 to the Trash. Press ⌘Z to undo.")
   }
 
   @Test func cutLeavesTheThoughtInPlaceWhenItsImageCannotBeCopied() async throws {
