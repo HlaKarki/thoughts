@@ -186,8 +186,13 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
 @Test func newFilesSaveOnADriveThatCannotRenameExclusively() throws {
   let fx = Fixture()
   let file = fx.folder.appendingPathComponent("new.md")
-  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename)
+  var isSeenBeforeItIsWhole = false
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, final in
+    isSeenBeforeItIsWhole = access(final, F_OK) == 0
+    return rename(temp, final)
+  }
   try AtomicFile.write(Data("first".utf8), to: file, target: .new, renaming: renaming)
+  #expect(!isSeenBeforeItIsWhole)
   #expect(fx.text(file) == "first")
   #expect(throws: AtomicFileError.exists) {
     try AtomicFile.write(Data("second".utf8), to: file, target: .new, renaming: renaming)
@@ -196,7 +201,7 @@ private func pixelSize(of url: URL) -> (width: Int, height: Int)? {
   #expect(fx.names() == ["new.md"])
 }
 
-@Test(arguments: [nil, "before"], [false, true])
+@Test(arguments: zip([nil, "before", "before"], [true, true, false]))
 func aFailedSaveLeavesTheFolderAsItWas(before: String?, losesTheNewFile: Bool) throws {
   let fx = Fixture()
   let file = fx.folder.appendingPathComponent("note.md")
@@ -230,39 +235,116 @@ func aSaveThatArrivesAlthoughTheDriveReportsAnErrorIsKept(before: String?) throw
   #expect(fx.names() == ["note.md"])
 }
 
-@Test func aChangeSurvivesADriveThatDropsTheOldFileAndRefusesTheNewOne() throws {
+@Test(arguments: [nil, "before"])
+func aSaveThatAnotherWriterOvertakesIsReported(before: String?) throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let old = try before.map { try AtomicFile.write(Data($0.utf8), to: file, target: .new) }
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, _ in
+    unlink(temp)
+    _ = fx.write("note.md", "theirs")
+    errno = EIO
+    return -1
+  }
+  #expect(throws: ThoughtsError.io("Input/output error")) {
+    try AtomicFile.write(
+      Data("text".utf8), to: file, target: old.map { .replacing($0) } ?? .new, renaming: renaming)
+  }
+  #expect(fx.text(file) == "theirs")
+}
+
+@Test func aRefusedChangeIsReportedWhenBothFilesHaveTheSameTimeAndSize() throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let old = try AtomicFile.write(Data("old".utf8), to: file, target: .new)
+  let renaming = AtomicFile.Renaming(plain: { temp, final in
+    var info = stat()
+    stat(temp, &info)
+    utimensat(AT_FDCWD, final, [info.st_atimespec, info.st_mtimespec], 0)
+    errno = EIO
+    return -1
+  })
+  #expect(throws: ThoughtsError.io("Input/output error")) {
+    try AtomicFile.write(
+      Data("new".utf8), to: file, target: .replacing(old), renaming: renaming)
+  }
+  #expect(fx.text(file) == "old")
+  #expect(fx.names() == ["note.md"])
+}
+
+@Test(arguments: [nil, "before"])
+func aSaveSurvivesADriveThatDropsTheOldFileAndRefusesTheNewOne(before: String?) throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let old = try before.map { try AtomicFile.write(Data($0.utf8), to: file, target: .new) }
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { _, final in
+    unlink(final)
+    errno = EBUSY
+    return -1
+  }
+  let saved = try AtomicFile.write(
+    Data("text".utf8), to: file, target: old.map { .replacing($0) } ?? .new, renaming: renaming)
+  #expect(fx.text(file) == "text")
+  #expect(try AtomicFile.info(at: file).version == saved)
+  #expect(fx.names() == ["note.md"])
+}
+
+@Test func aChangeStaysOnTheDriveWhenTheNoteCannotBeOpenedAfterARefusal() throws {
   let fx = Fixture()
   let file = fx.folder.appendingPathComponent("note.md")
   let first = try AtomicFile.write(Data("first".utf8), to: file, target: .new)
   let renaming = AtomicFile.Renaming(plain: { _, final in
-    unlink(final)
-    errno = EBUSY
+    chmod(final, 0)
+    errno = EACCES
     return -1
   })
-  let second = try AtomicFile.write(
-    Data("second".utf8), to: file, target: .replacing(first), renaming: renaming)
-  #expect(fx.text(file) == "second")
-  #expect(try AtomicFile.info(at: file).version == second)
-  #expect(fx.names() == ["note.md"])
+  #expect(throws: ThoughtsError.io("Permission denied")) {
+    try AtomicFile.write(
+      Data("second".utf8), to: file, target: .replacing(first), renaming: renaming)
+  }
+  let left = try #require(fx.names().first { $0 != "note.md" })
+  #expect(fx.text(fx.folder.appendingPathComponent(left)) == "second")
 }
 
-@Test func theOnlyCopyOfAChangeStaysOnTheDrive() throws {
+@Test(arguments: [nil, "before"])
+func onlyAChangeStaysOnTheDriveWhenItCannotBePutInPlace(before: String?) throws {
   let fx = Fixture()
   let file = fx.folder.appendingPathComponent("note.md")
-  let first = try AtomicFile.write(Data("first".utf8), to: file, target: .new)
-  let renaming = AtomicFile.Renaming(plain: { temp, final in
+  let old = try before.map { try AtomicFile.write(Data($0.utf8), to: file, target: .new) }
+  let renaming = AtomicFile.Renaming(exclusive: refusingExclusiveRename) { temp, final in
     unlink(final)
     chmod(temp, 0)
     errno = EBUSY
     return -1
-  })
+  }
   #expect(throws: ThoughtsError.io("Resource busy")) {
     try AtomicFile.write(
-      Data("second".utf8), to: file, target: .replacing(first), renaming: renaming)
+      Data("text".utf8), to: file, target: old.map { .replacing($0) } ?? .new, renaming: renaming)
   }
-  let left = fx.folder.appendingPathComponent(try #require(fx.names().first))
-  chmod(left.path, 0o600)
-  #expect(fx.text(left) == "second")
+  let left = fx.names().map { fx.folder.appendingPathComponent($0) }
+  for file in left { chmod(file.path, 0o600) }
+  #expect(left.map(fx.text) == (before == nil ? [] : ["text"]))
+}
+
+@Test func aSaveIsRenamedAgainBeforeItIsCopied() throws {
+  let fx = Fixture()
+  let file = fx.folder.appendingPathComponent("note.md")
+  let old = try AtomicFile.write(Data("before".utf8), to: file, target: .new)
+  var staged = stat()
+  let renaming = AtomicFile.Renaming(plain: { temp, final in
+    guard staged.st_ino == 0 else { return rename(temp, final) }
+    stat(temp, &staged)
+    unlink(final)
+    errno = ENOENT
+    return -1
+  })
+  try AtomicFile.write(
+    Data("text".utf8), to: file, target: .replacing(old), renaming: renaming)
+  var arrived = stat()
+  stat(file.path, &arrived)
+  #expect(arrived.st_ino == staged.st_ino)
+  #expect(fx.text(file) == "text")
+  #expect(fx.names() == ["note.md"])
 }
 
 private func refusingExclusiveRename(_: String, _: String) -> Int32 {
@@ -529,7 +611,10 @@ private func refusingExclusiveRename(_: String, _: String) -> Int32 {
     if case .malformed(let file, let reason) = entry, file == locked { return reason }
     return nil
   }
-  #expect(reasons.count == 1)
+  #expect(
+    reasons == [
+      "File could not be read: The file “locked.md” couldn’t be opened because you don’t have permission to view it."
+    ])
   #expect(throws: ThoughtsError.notFound("dangling.md")) { try fx.store.entry(at: dangling) }
   #expect(try fx.store.thought(matching: good.id.rawValue) == good)
 }

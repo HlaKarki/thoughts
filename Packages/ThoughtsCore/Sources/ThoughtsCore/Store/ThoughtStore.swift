@@ -322,18 +322,7 @@ extension ThoughtStore {
   }
 
   private func load(_ file: URL) throws -> ThoughtEntry {
-    let info = try AtomicFile.info(at: file)
-    let data: Data
-    do {
-      data = try Data(contentsOf: file)
-    } catch {
-      do {
-        _ = try AtomicFile.info(at: file)
-      } catch AtomicFileError.missing {
-        throw AtomicFileError.missing
-      } catch {}
-      throw error
-    }
+    let (data, info) = try AtomicFile.read(file)
     guard var text = String(data: data, encoding: .utf8) else {
       return .malformed(file: file, reason: "File is not valid UTF-8 text")
     }

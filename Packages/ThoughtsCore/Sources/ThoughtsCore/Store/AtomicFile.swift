@@ -24,10 +24,18 @@ enum AtomicFile {
       if errno == ENOENT { throw AtomicFileError.missing }
       throw posixError()
     }
-    return DiskInfo(
-      version: FileVersion(modified: date(info.st_mtimespec), size: Int(info.st_size)),
-      birth: date(info.st_birthtimespec)
-    )
+    return diskInfo(info)
+  }
+
+  static func uncachedInfo(at url: URL) throws -> DiskInfo {
+    try reading(url, info(of:))
+  }
+
+  static func read(_ url: URL) throws -> (data: Data, info: DiskInfo) {
+    try reading(url) { handle in
+      let info = try info(of: handle)
+      return (try handle.readToEnd() ?? Data(), info)
+    }
   }
 
   struct Renaming {
@@ -53,12 +61,8 @@ enum AtomicFile {
       .appendingPathComponent(".\(url.lastPathComponent).tmp-\(UUID().uuidString)")
     do {
       try fill(temp)
-      let handle = try FileHandle(forUpdating: temp)
-      try handle.synchronize()
-      try handle.close()
-      let version = try info(at: temp).version
-      try publish(temp, to: url, target: target, renaming: renaming)
-      return version
+      try flush(temp)
+      return try publish(temp, to: url, target: target, renaming: renaming)
     } catch let left as OnlyCopyLeft {
       throw left.cause
     } catch {
@@ -69,60 +73,137 @@ enum AtomicFile {
 
   private static func publish(
     _ temp: URL, to url: URL, target: Target, renaming: Renaming
-  ) throws {
+  ) throws -> FileVersion {
+    let staged = try uncachedInfo(at: temp).version
     switch target {
     case .new:
-      if renaming.exclusive(temp.path, url.path) == 0 { return }
+      if renaming.exclusive(temp.path, url.path) == 0 { return staged }
       switch errno {
       case EEXIST: throw AtomicFileError.exists
-      case ENOTSUP: try claimNameThenRename(temp, to: url, renaming: renaming)
+      case ENOTSUP:
+        return try renameToUnusedName(temp, to: url, staged: staged, renaming: renaming)
       default: throw posixError()
       }
     case .replacing(let expected):
-      guard try info(at: url).version == expected else { throw AtomicFileError.changed }
-      try replace(url, holding: expected, with: temp, renaming: renaming)
+      guard try uncachedInfo(at: url).version == expected else { throw AtomicFileError.changed }
+      return try replace(url, with: temp, staged: staged, renaming: renaming)
     }
   }
 
   private static func replace(
-    _ url: URL, holding old: FileVersion, with temp: URL, renaming: Renaming
-  ) throws {
-    guard renaming.plain(temp.path, url.path) != 0 else { return }
+    _ url: URL, with temp: URL, staged: FileVersion, renaming: Renaming, isRetry: Bool = false
+  ) throws -> FileVersion {
+    guard renaming.plain(temp.path, url.path) != 0 else { return staged }
     let refusal = posixError()
-    if let current = try? info(at: url).version {
-      if current == old || isThere(temp) { throw refusal }
-      return
+    refreshCachedName(of: url)
+    switch Result(catching: { try uncachedInfo(at: url).version }) {
+    case .success(staged) where isGone(temp):
+      return staged
+    case .success:
+      throw refusal
+    case .failure(AtomicFileError.missing) where !isRetry:
+      return try replace(url, with: temp, staged: staged, renaming: renaming, isRetry: true)
+    case .failure(AtomicFileError.missing):
+      return try copy(temp, to: url, after: refusal)
+    case .failure:
+      throw OnlyCopyLeft(cause: refusal)
     }
+  }
+
+  private static func copy(
+    _ temp: URL, to url: URL, after refusal: ThoughtsError
+  ) throws -> FileVersion {
     do {
-      try FileManager.default.copyItem(at: temp, to: url)
+      try create(url, holding: read(temp).data)
+      let copied = try uncachedInfo(at: url).version
+      try? FileManager.default.removeItem(at: temp)
+      return copied
     } catch {
       throw OnlyCopyLeft(cause: refusal)
     }
-    try? FileManager.default.removeItem(at: temp)
   }
 
-  private static func claimNameThenRename(
-    _ temp: URL, to url: URL, renaming: Renaming
-  ) throws {
-    let claim = open(url.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
-    guard claim >= 0 else {
-      if errno == EEXIST { throw AtomicFileError.exists }
-      throw posixError()
+  private static func create(_ url: URL, holding data: Data) throws {
+    let descriptor = open(url.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o666)
+    guard descriptor >= 0 else { throw posixError() }
+    let handle = FileHandle(fileDescriptor: descriptor)
+    do {
+      try handle.write(contentsOf: data)
+      try handle.synchronize()
+      try handle.close()
+    } catch {
+      try? handle.close()
+      unlink(url.path)
+      throw error
     }
-    close(claim)
-    guard renaming.plain(temp.path, url.path) != 0 else { return }
-    let error = posixError()
-    let arrivedSize = try? info(at: url).version.size
-    if arrivedSize == 0 { unlink(url.path) }
-    guard let arrivedSize, arrivedSize > 0 else { throw error }
+  }
+
+  private static func renameToUnusedName(
+    _ temp: URL, to url: URL, staged: FileVersion, renaming: Renaming
+  ) throws -> FileVersion {
+    switch Result(catching: { try uncachedInfo(at: url) }) {
+    case .success: throw AtomicFileError.exists
+    case .failure(AtomicFileError.missing): break
+    case .failure(let error): throw error
+    }
+    do {
+      return try replace(url, with: temp, staged: staged, renaming: renaming)
+    } catch let left as OnlyCopyLeft {
+      throw left.cause
+    }
   }
 
   private struct OnlyCopyLeft: Error {
     let cause: ThoughtsError
   }
 
-  private static func isThere(_ url: URL) -> Bool {
-    (try? info(at: url)) != nil
+  private static func refreshCachedName(of url: URL) {
+    _ = try? info(at: url)
+  }
+
+  private static func isGone(_ url: URL) -> Bool {
+    if case .failure(AtomicFileError.missing) = Result(catching: { try uncachedInfo(at: url) }) {
+      return true
+    }
+    return false
+  }
+
+  private static func flush(_ url: URL) throws {
+    let handle = try FileHandle(forUpdating: url)
+    try handle.synchronize()
+    try handle.close()
+  }
+
+  private static func reading<Value>(
+    _ url: URL, _ body: (FileHandle) throws -> Value
+  ) throws -> Value {
+    let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+    guard descriptor >= 0 else { throw openError(url) }
+    let handle = FileHandle(fileDescriptor: descriptor)
+    defer { try? handle.close() }
+    return try body(handle)
+  }
+
+  private static func info(of handle: FileHandle) throws -> DiskInfo {
+    var info = stat()
+    guard fstat(handle.fileDescriptor, &info) == 0 else { throw posixError() }
+    return diskInfo(info)
+  }
+
+  private static func diskInfo(_ info: stat) -> DiskInfo {
+    DiskInfo(
+      version: FileVersion(modified: date(info.st_mtimespec), size: Int(info.st_size)),
+      birth: date(info.st_birthtimespec)
+    )
+  }
+
+  private static func openError(_ url: URL) -> Error {
+    if errno == ENOENT { return AtomicFileError.missing }
+    let cause = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    let isDenied = cause.code == .EACCES || cause.code == .EPERM
+    return CocoaError(
+      isDenied ? .fileReadNoPermission : .fileReadUnknown,
+      userInfo: [NSFilePathErrorKey: url.path, NSUnderlyingErrorKey: cause])
   }
 
   private static func posixError() -> ThoughtsError {
