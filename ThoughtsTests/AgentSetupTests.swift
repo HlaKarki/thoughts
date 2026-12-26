@@ -162,7 +162,7 @@ struct AgentSetupTests {
     #expect(manifest.name == "thoughts")
     #expect(manifest.displayName == "Thoughts")
     #expect(manifest.version == "1.4.0")
-    #expect(!manifest.description.isEmpty)
+    #expect(manifest.description == "List, add, search, edit and delete your thoughts.")
     #expect(manifest.author.name == "Hla Htun")
     #expect(manifest.server.type == "binary")
     #expect(manifest.server.entryPoint == Self.spaced.path)

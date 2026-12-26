@@ -19,7 +19,7 @@ struct MCPBundle: Equatable, Sendable {
     let manifest = Manifest(
       manifestVersion: "0.3", name: serverName,
       displayName: serverName.hasSuffix("-dev") ? "Thoughts Dev" : "Thoughts", version: version,
-      description: "List, add, search and edit your thoughts.",
+      description: "List, add, search, edit and delete your thoughts.",
       author: Manifest.Author(name: "Hla Htun"), server: server)
     return (try? encoder.encode(manifest)) ?? Data()
   }
