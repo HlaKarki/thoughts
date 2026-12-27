@@ -563,15 +563,16 @@ private func checkNewImagesArriveBeforeTheirRecognition(gap: Duration?) async th
   for _ in 0..<count {
     _ = try scratch.store.add(NewThought(content: .image(.data(png(side: 8), .png), note: "")))
   }
-  let recognizer = SlowRecognizer(delay: 0.01)
+  let recognizer = SlowRecognizer(delay: 0.01, holdsAfterFirst: true)
   let live = LiveIndex(
     location: scratch.location, index: try scratch.makeIndex(), recognizer: recognizer)
   try live.start { _ in Thread.sleep(forTimeInterval: 0.3) }
   defer { live.stop() }
   #expect(await eventually(seconds: 30) { recognizer.total >= 1 })
 
-  _ = try await writeOutsideFilesUntil(
-    recognizer, folder: scratch.folder, total: recognizer.total + 24)
+  let target = recognizer.total + 24
+  recognizer.release()
+  _ = try await writeOutsideFilesUntil(recognizer, folder: scratch.folder, total: target)
 
   #expect(await eventually(seconds: 30) { recognizer.total >= count })
   try await Task.sleep(for: .milliseconds(500))
