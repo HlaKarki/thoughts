@@ -9,36 +9,6 @@ struct Palette {
   var settingsWindow: Color { isDark ? Color(white: 0.118) : Color(white: 0.949) }
   var group: Color { isDark ? Color(white: 0.165) : .white }
   var divider: Color { isDark ? Color(white: 0.2) : Color(white: 0.933) }
-  var note: Color { isDark ? Color(white: 0.18) : Color(white: 0.961) }
-  var selection: Color { isDark ? Color(white: 0.212) : Color(white: 0.929) }
-}
-
-extension EnvironmentValues {
-  var palette: Palette { Palette(scheme: colorScheme) }
-}
-
-struct InfoNote: View {
-  @Environment(\.colorScheme) private var colorScheme
-
-  let text: LocalizedStringKey
-
-  var body: some View {
-    HStack(alignment: .top, spacing: 8) {
-      Image(systemName: "info.circle")
-        .font(.system(size: 13))
-        .foregroundStyle(Color(nsColor: .systemGray))
-        .padding(.top, 1)
-      Text(text)
-        .font(.system(size: 12))
-        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 10)
-    .background(
-      Palette(scheme: colorScheme).note, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-  }
 }
 
 extension Modifier {
@@ -63,6 +33,25 @@ extension Modifier {
   }
 }
 
+extension NSColor {
+  static func helpGray(for appearance: NSAppearance.Name?) -> NSColor {
+    let (white, alpha): (CGFloat, CGFloat) =
+      switch appearance {
+      case .darkAqua: (1, 0.55)
+      case .accessibilityHighContrastAqua: (0.302, 1)
+      case .accessibilityHighContrastDarkAqua: (1, 0.75)
+      default: (0.431, 1)
+      }
+    return NSColor(srgbRed: white, green: white, blue: white, alpha: alpha)
+  }
+}
+
 extension Color {
-  static let helpGray = Color(white: 0.541)
+  static let helpGray = Color(
+    nsColor: NSColor(name: nil) { appearance in
+      .helpGray(
+        for: appearance.bestMatch(from: [
+          .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+        ]))
+    })
 }

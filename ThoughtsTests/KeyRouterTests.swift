@@ -103,6 +103,12 @@ enum KeyRouterCases {
       name: "Command Delete deletes", key: .delete, modifiers: .command, focus: .list,
       expected: .delete),
     KeyRouterCase(
+      name: "Command X cuts", key: KeyEquivalent("x"), modifiers: .command, focus: .list,
+      expected: .cut),
+    KeyRouterCase(
+      name: "Command A selects every thought", key: KeyEquivalent("a"), modifiers: .command,
+      focus: .list, expected: .selectAll),
+    KeyRouterCase(
       name: "Command K opens the actions menu", key: KeyEquivalent("k"), modifiers: .command,
       focus: .list, expected: .actionsMenu),
     KeyRouterCase(

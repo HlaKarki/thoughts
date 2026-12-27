@@ -5,6 +5,7 @@ import Testing
 @testable import Thoughts
 
 @MainActor
+@Suite(.throwaway)
 struct ActionBarLayoutTests {
   struct Case: Sendable, CustomTestStringConvertible {
     let name: String
@@ -111,42 +112,92 @@ struct ActionBarLayoutTests {
     #expect(abs(actual - expected) <= 2, "bar \(actual) px, reference \(expected) px")
   }
 
-  @Test func aFeedbackLineKeepsItsFullWidth() throws {
-    let text = "That image file isn't there anymore"
-    func bar() -> ActionBar {
-      ActionBar(
-        focus: .input, hasEntries: true, inputIsEmpty: false, hasAttachment: false,
-        feedback: Feedback(kind: .message, text: text))
-    }
-    let narrow = try Self.inkWidth(of: bar(), width: 360)
-    let wide = try Self.inkWidth(of: bar(), width: 1200)
+  @Test(arguments: ["That image file isn't there anymore", ListModel.message(for: .noTrash(""))])
+  func aFeedbackLineKeepsItsFullWidth(_ text: String) throws {
+    let bar = Self.bar(saying: Feedback(kind: .message, text: text))
+    let narrow = try Self.inkWidth(of: bar, width: 360)
+    let wide = try Self.inkWidth(of: bar, width: 1200)
     #expect(narrow == wide)
   }
 
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func removingSeveralThoughtsSaysInFullHowToUndoIt(_ command: KeyCommand) async throws {
+    let rig = try UndoTests.rig()
+    let model = rig.fixture.model
+    for day in 1...12 { try rig.fixture.addText("thought \(day)", daysAgo: Double(day)) }
+    try rig.fixture.reload()
+    model.selection = model.visible.map(\.fileName)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    let feedback = try #require(model.feedback)
+    #expect(feedback.text.contains("12"))
+    let narrow = try Self.inkWidth(of: Self.bar(saying: feedback), width: 360)
+    let wide = try Self.inkWidth(of: Self.bar(saying: feedback), width: 1200)
+    #expect(abs(narrow - wide) <= 2, "\(feedback.text) needs \(wide) px and gets \(narrow) px")
+  }
+
+  enum LabelStep: CaseIterable { case rename, delete, clearDone }
+
+  @Test(arguments: LabelStep.allCases)
+  func aLongLabelNameNeverHidesHowToUndo(_ step: LabelStep) async throws {
+    let rig = try UndoTests.rig()
+    let label = "weekend-in-the-mountains-with-everyone"
+    UndoTests.wired(rig)
+    try rig.fixture.addText("pack the tent", daysAgo: 1, done: true, tags: [label])
+    try rig.fixture.reload()
+    switch step {
+    case .rename: await UndoTests.rename(rig, label, to: "trip")
+    case .delete: rig.fixture.model.perform(.deleteLabel(label))
+    case .clearDone:
+      rig.fixture.model.strip.select(label)
+      rig.actions.perform(.clearDone)
+    }
+    await rig.actions.pending?.value
+    let feedback = try #require(rig.fixture.model.feedback)
+    #expect(feedback.text.contains(label))
+    #expect(feedback.text.hasSuffix("Press ⌘Z to undo."))
+    let narrow = try Self.lastLetterHeight(of: Self.bar(saying: feedback), width: 360)
+    let wide = try Self.lastLetterHeight(of: Self.bar(saying: feedback), width: 1200)
+    #expect(abs(narrow - wide) <= 2, "the line ends in \(narrow) px, the full message in \(wide)")
+  }
+
+  private static func bar(saying feedback: Feedback) -> ActionBar {
+    ActionBar(
+      focus: .input, hasEntries: true, inputIsEmpty: false, hasAttachment: false,
+      feedback: feedback)
+  }
+
   private static func inkWidth(of view: some View, width: CGFloat) throws -> Int {
+    let columns = try inkColumns(of: view, width: width)
+    let left = try #require(columns.firstIndex { $0 > 0 })
+    let right = try #require(columns.lastIndex { $0 > 0 })
+    return right - left
+  }
+
+  private static func lastLetterHeight(of view: some View, width: CGFloat) throws -> Int {
+    let columns = try inkColumns(of: view, width: width)
+    let right = try #require(columns.lastIndex { $0 > 0 })
+    return try #require(columns[(right - 7 * SnapshotRenderer.scale)...right].max())
+  }
+
+  private static func inkColumns(of view: some View, width: CGFloat) throws -> [Int] {
     let url = try SnapshotRenderer.render(
       view.padding(12), size: CGSize(width: width, height: 40), appearance: .aqua,
       name: "action-bar-layout-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: url) }
     let image = try #require(NSBitmapImageRep(data: Data(contentsOf: url)))
     let background = try #require(image.colorAt(x: 0, y: 0)?.usingColorSpace(.deviceRGB))
-    var left = image.pixelsWide
-    var right = -1
-    for x in 0..<image.pixelsWide {
-      for y in 0..<image.pixelsHigh {
-        guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+    return (0..<image.pixelsWide).map { x in
+      (0..<image.pixelsHigh).count { y in
+        guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+          return false
+        }
         let delta =
           abs(color.redComponent - background.redComponent)
           + abs(color.greenComponent - background.greenComponent)
           + abs(color.blueComponent - background.blueComponent)
-        if delta > 0.05 {
-          left = min(left, x)
-          right = max(right, x)
-          break
-        }
+        return delta > 0.05
       }
     }
-    try #require(right >= left)
-    return right - left
   }
 }

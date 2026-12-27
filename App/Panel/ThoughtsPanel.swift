@@ -1,5 +1,12 @@
 import AppKit
 
+extension NSTextView {
+  func dropTypingUndo() {
+    guard let textStorage else { return }
+    undoManager?.removeAllActions(withTarget: textStorage)
+  }
+}
+
 final class PasteFieldEditor: NSTextView {
   var pasteboard: NSPasteboard = .general
   var onPaste: ((NSPasteboard) -> Bool)?
@@ -22,7 +29,7 @@ final class PasteFieldEditor: NSTextView {
 
   override func resignFirstResponder() -> Bool {
     let resigned = super.resignFirstResponder()
-    if resigned, let textStorage { undoManager?.removeAllActions(withTarget: textStorage) }
+    if resigned { dropTypingUndo() }
     return resigned
   }
 

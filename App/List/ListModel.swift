@@ -359,6 +359,11 @@ final class ListModel {
     return all[(last + 1)...].first(where: { !names.contains($0) })
   }
 
+  func reselect(_ names: [String], ifStillOn neighbor: String?) {
+    guard focus == .list, let neighbor, selection == [neighbor], !names.isEmpty else { return }
+    selection = names
+  }
+
   func start() {
     load()
     mounts.observe { [weak self] in
@@ -510,6 +515,10 @@ final class ListModel {
       guard let newest = visible.last else { return }
       focus = .list
       selection = [newest.fileName]
+    case .selectAll:
+      guard !visible.isEmpty else { return }
+      focus = .list
+      selection = visible.map(\.fileName)
     case .focusSearch:
       isPreviewing = false
       focus = .search
@@ -1132,7 +1141,8 @@ final class ListModel {
 
   private static func needsStorage(_ command: KeyCommand) -> Bool {
     switch command {
-    case .edit, .saveEdit, .toggleDone, .copy, .copyPath, .preview, .openSource, .showInFinder,
+    case .edit, .saveEdit, .toggleDone, .copy, .cut, .copyPath, .preview, .openSource,
+      .showInFinder,
       .delete, .clearDone, .actionsMenu, .menuRun, .deleteLabel:
       true
     default:
@@ -1210,6 +1220,8 @@ final class ListModel {
       String(localized: "The folder isn't empty")
     case .clipboardChanged:
       String(localized: "The clipboard changed")
+    case .noTrash:
+      String(localized: "This drive has no Trash. Delete in Finder instead.")
     case .io(let detail):
       detail
     }

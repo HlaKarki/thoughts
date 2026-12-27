@@ -162,6 +162,7 @@ private struct SummonKeyStep: View {
       HStack(spacing: 12) {
         ShortcutRecorder(for: .summon) { model.summonKeyChanged($0) }
           .fixedSize()
+          .accessibilityLabel("Summon key")
         HelpText(text: "Click it and press a new key to change it.")
       }
       .padding(.top, 18)
@@ -234,6 +235,7 @@ private struct GestureStep: View {
             model.captureChanged()
           }
           .fixedSize()
+          .accessibilityLabel("Shortcut")
         }
       }
       .padding(.top, 18)

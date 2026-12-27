@@ -76,7 +76,7 @@ struct ThoughtActionsTests {
     let trashed: FakeTrash
   }
 
-  static func rig() throws -> Rig {
+  static func rig(hasTrash: Bool = true) throws -> Rig {
     let fixture = try ListFixture()
     let log = OpenerLog()
     let board = Throwaway.pasteboard()
@@ -86,7 +86,10 @@ struct ThoughtActionsTests {
     let actions = ThoughtActions(
       list: fixture.model, location: fixture.location,
       pasteboard: PasteboardWriter(pasteboard: board), opener: log.opener,
-      trash: { try trashed.move($0) }, undoManager: undoManager,
+      trash: {
+        guard hasTrash else { throw CocoaError(.featureUnsupported) }
+        return try trashed.move($0)
+      }, undoManager: undoManager,
       now: { ListFixture.now.addingTimeInterval(3600) })
     return Rig(fixture: fixture, actions: actions, log: log, board: board, trashed: trashed)
   }
@@ -177,6 +180,151 @@ struct ThoughtActionsTests {
     let trashed = Set(rig.trashed.all.map(\.lastPathComponent))
     let image = try #require(rig.fixture.store.imageURL(of: shot)).lastPathComponent
     #expect(trashed == [shot.file.lastPathComponent, image])
+  }
+
+  @Test func cutCopiesLikeCopyThenMovesTheThoughtsToTheTrashUntilUndo() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    model.panelDidShow()
+    let older = try rig.fixture.addText("older", daysAgo: 4)
+    let text = try rig.fixture.addText("Ask the team", daysAgo: 3)
+    let shot = try rig.fixture.addScreenshot(note: "Reword", daysAgo: 2)
+    try rig.fixture.reload()
+    model.select(text.file.lastPathComponent, extend: false)
+    rig.actions.perform(.cut)
+    #expect(rig.board.string(forType: .string) == "Ask the team")
+    #expect(model.selection == [older.file.lastPathComponent])
+    await rig.actions.pending?.value
+    #expect(rig.trashed.all.map(\.lastPathComponent) == [text.file.lastPathComponent])
+    #expect(model.feedback?.text == "Copied and moved to the Trash. Press ⌘Z to put it back.")
+    rig.actions.undoManager.undo()
+    try rig.fixture.reload()
+    #expect(model.visible.count == 3)
+
+    model.select(shot.file.lastPathComponent, extend: false)
+    rig.actions.perform(.cut)
+    while rig.actions.busy > 0 { await rig.actions.pending?.value }
+    let image = try #require(rig.fixture.store.imageURL(of: shot))
+    #expect(rig.board.data(forType: .png) != nil)
+    #expect(rig.board.string(forType: .fileURL) == nil)
+    #expect(
+      Set(rig.trashed.all.dropFirst().map(\.lastPathComponent))
+        == [shot.file.lastPathComponent, image.lastPathComponent])
+
+    try rig.fixture.reload()
+    model.selection = model.visible.map(\.fileName)
+    rig.actions.perform(.cut)
+    #expect(rig.board.string(forType: .string) == "- older\n- Ask the team")
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "Copied and moved 2 to the Trash. Press ⌘Z to undo.")
+  }
+
+  @Test func cutLeavesTheThoughtInPlaceWhenItsImageCannotBeCopied() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let shot = try rig.fixture.addScreenshot(note: "", daysAgo: 1)
+    try rig.fixture.reload()
+    let image = try #require(rig.fixture.store.imageURL(of: shot))
+    try Data("not an image".utf8).write(to: image)
+    model.select(shot.file.lastPathComponent, extend: false)
+    rig.actions.perform(.cut)
+    await rig.actions.pending?.value
+    #expect(rig.trashed.all.isEmpty)
+    #expect(model.feedback?.text == "That image file can't be read")
+    try rig.fixture.reload()
+    #expect(model.visible.map(\.fileName) == [shot.file.lastPathComponent])
+    #expect(!rig.actions.undoManager.canUndo)
+  }
+
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func aDriveWithNoTrashKeepsTheThoughtAndSelectsItAgain(_ command: KeyCommand) async throws {
+    let rig = try Self.rig(hasTrash: false)
+    let model = rig.fixture.model
+    for day in 1...3 { try rig.fixture.addText("thought \(day)", daysAgo: Double(day)) }
+    try rig.fixture.reload()
+    let names = model.visible.map(\.fileName)
+    model.select(names[1], extend: false)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "This drive has no Trash. Delete in Finder instead.")
+    #expect(model.visible.map(\.fileName) == names)
+    #expect(model.selection == [names[1]])
+  }
+
+  @Test(arguments: [KeyCommand.move(-1), .actionsMenu, .edit])
+  func aRefusedDeleteLeavesTheSelectionToWhatCameNext(_ next: KeyCommand) async throws {
+    let rig = try Self.rig(hasTrash: false)
+    let model = rig.fixture.model
+    for day in 1...3 { try rig.fixture.addText("thought \(day)", daysAgo: Double(day)) }
+    try rig.fixture.reload()
+    let names = model.visible.map(\.fileName)
+    model.select(names[2], extend: false)
+    rig.actions.perform(.delete)
+    model.perform(next)
+    let chosen = model.selection
+    await rig.actions.pending?.value
+    #expect(!chosen.contains(names[2]))
+    #expect(model.selection == chosen)
+  }
+
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func aThoughtThatCannotBeReadAnymoreStaysInTheListAfterADelete(
+    _ command: KeyCommand
+  ) async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let broken = try rig.fixture.addText("broken by another app", daysAgo: 2)
+    try rig.fixture.addText("next to it", daysAgo: 1)
+    try rig.fixture.reload()
+    let name = broken.file.lastPathComponent
+    try "---\nno closing line\n".write(to: broken.file, atomically: false, encoding: .utf8)
+    model.select(name, extend: false)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "That thought changed on disk")
+    #expect(model.selection == [name])
+    try rig.fixture.reload()
+    #expect(model.visible.contains { $0.fileName == name })
+  }
+
+  @Test(arguments: [KeyCommand.cut, .delete])
+  func aThoughtWhoseFileIsAwayForAMomentStaysInTheListAfterADelete(
+    _ command: KeyCommand
+  ) async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let away = try rig.fixture.addText("away", daysAgo: 2)
+    try rig.fixture.addText("next to it", daysAgo: 1)
+    try rig.fixture.reload()
+    let name = away.file.lastPathComponent
+    let elsewhere = away.file.appendingPathExtension("away")
+    try FileManager.default.moveItem(at: away.file, to: elsewhere)
+    model.select(name, extend: false)
+    rig.actions.perform(command)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "That thought isn't there anymore")
+    #expect(model.selection == [name])
+    try FileManager.default.moveItem(at: elsewhere, to: away.file)
+    try rig.fixture.reload()
+    #expect(model.visible.contains { $0.fileName == name })
+  }
+
+  @Test func deletingSeveralThoughtsKeepsTheOneWhoseFileIsAwayForAMoment() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    model.panelDidShow()
+    try rig.fixture.addText("here", daysAgo: 2)
+    let away = try rig.fixture.addText("away", daysAgo: 1)
+    try rig.fixture.reload()
+    let elsewhere = away.file.appendingPathExtension("away")
+    try FileManager.default.moveItem(at: away.file, to: elsewhere)
+    model.selection = model.visible.map(\.fileName)
+    rig.actions.perform(.delete)
+    await rig.actions.pending?.value
+    #expect(model.feedback?.text == "Moved to the Trash. Press ⌘Z to put it back.")
+    try FileManager.default.moveItem(at: elsewhere, to: away.file)
+    try rig.fixture.reload()
+    #expect(model.visible.map(\.fileName) == [away.file.lastPathComponent])
   }
 
   @Test func deletingTheLastThoughtReturnsToTheInput() async throws {

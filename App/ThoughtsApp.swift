@@ -5,9 +5,16 @@ import AppKit
 enum ThoughtsMain {
   static func main() {
     let delegate = AppDelegate()
-    let app = NSApplication.shared
+    let app = ThoughtsApplication.shared
     app.delegate = delegate
     withExtendedLifetime(delegate) { app.run() }
+  }
+}
+
+final class ThoughtsApplication: NSApplication {
+  override func sendEvent(_ event: NSEvent) {
+    guard !ShortcutRecorder.tabOut(with: event) else { return }
+    super.sendEvent(event)
   }
 }
 

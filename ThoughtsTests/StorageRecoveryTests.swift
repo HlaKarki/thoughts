@@ -507,7 +507,7 @@ struct LaunchStorageTests {
     let errors: [ThoughtsError] = [
       .storageUnavailable("/Volumes/Notes/Thoughts"), .notFound("abcd"), .ambiguous("ab", [id]),
       .changedOnDisk(id), .deletedOnDisk(id), .folderNotEmpty(["notes.txt"]), .clipboardChanged,
-      .io("The disk is full"),
+      .noTrash("The volume has no Trash"), .io("The disk is full"),
     ]
     for error in errors {
       #expect(error.localizedDescription == ListModel.message(for: error))

@@ -150,7 +150,12 @@ public struct ThoughtStore: Sendable {
 
   public func delete(_ ids: [ThoughtID], landing moved: inout [TrashedFile]) throws {
     for id in ids {
-      guard case .found(let thought) = try locate(id) else { continue }
+      let thought: Thought
+      switch try locate(id) {
+      case .found(let located): thought = located
+      case .malformed: throw ThoughtsError.changedOnDisk(id)
+      case .missing: continue
+      }
       moved.append(try trashed(thought.file))
       if let image = ownImageURL(of: thought), FileManager.default.fileExists(atPath: image.path) {
         moved.append(try trashed(image))
@@ -317,18 +322,7 @@ extension ThoughtStore {
   }
 
   private func load(_ file: URL) throws -> ThoughtEntry {
-    let info = try AtomicFile.info(at: file)
-    let data: Data
-    do {
-      data = try Data(contentsOf: file)
-    } catch {
-      do {
-        _ = try AtomicFile.info(at: file)
-      } catch AtomicFileError.missing {
-        throw AtomicFileError.missing
-      } catch {}
-      throw error
-    }
+    let (data, info) = try AtomicFile.read(file)
     guard var text = String(data: data, encoding: .utf8) else {
       return .malformed(file: file, reason: "File is not valid UTF-8 text")
     }
@@ -370,7 +364,13 @@ extension ThoughtStore {
   }
 
   private func trashed(_ url: URL) throws -> TrashedFile {
-    let landed = try wrapped { try trash(url) }
+    let landed = try wrapped {
+      do {
+        return try trash(url)
+      } catch let error as CocoaError where error.code == .featureUnsupported {
+        throw ThoughtsError.noTrash(error.localizedDescription)
+      }
+    }
     return TrashedFile(original: url, trashed: landed)
   }
 

@@ -80,7 +80,7 @@ struct MethodPicker: View {
   @Binding var selection: CaptureMethod
 
   var body: some View {
-    Picker("", selection: $selection) {
+    Picker("Capture gesture", selection: $selection) {
       ForEach(CaptureMethod.all, id: \.self) { method in
         Text(method.title).tag(method)
       }

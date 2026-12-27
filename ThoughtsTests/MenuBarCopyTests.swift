@@ -12,28 +12,27 @@ struct MenuBarCopyTests {
         MenuBarCopy.summonKeyMessage(iconShown: shown),
         MenuBarCopy.settingsExplanation(iconShown: shown),
       ]
-      for text in texts {
+      for text in texts.compactMap(\.self) {
         #expect(text.localizedCaseInsensitiveContains("icon") == shown)
       }
     }
   }
 
   @Test func theIconCopyNamesTheMenuChoiceAndNeverClaimsAClickShowsThePanel() {
-    for text in [
-      MenuBarCopy.summonKeyMessage(iconShown: true),
-      MenuBarCopy.settingsExplanation(iconShown: true),
-    ] {
-      #expect(text.contains("Show Thoughts"))
-      #expect(text.contains("menu bar"))
-      #expect(!text.localizedCaseInsensitiveContains("click"))
-    }
+    let text = MenuBarCopy.summonKeyMessage(iconShown: true)
+    #expect(text.contains("Show Thoughts"))
+    #expect(text.contains("menu bar"))
+    #expect(!text.localizedCaseInsensitiveContains("click"))
   }
 
-  @Test func theCopyAlwaysSaysHowToReachThePanelWithTheSummonKeyOrAnotherWay() {
+  @Test func theFirstRunAlwaysSaysTheSummonKeyShowsAndHidesThePanel() {
     #expect(MenuBarCopy.summonKeyMessage(iconShown: false).contains("show or hide the panel"))
     #expect(MenuBarCopy.summonKeyMessage(iconShown: true).contains("show or hide the panel"))
-    #expect(MenuBarCopy.settingsExplanation(iconShown: true).contains("summon key"))
-    let hidden = MenuBarCopy.settingsExplanation(iconShown: false)
+  }
+
+  @Test func settingsSaysHowToReachThePanelOnlyWhenTheIconIsHidden() throws {
+    #expect(MenuBarCopy.settingsExplanation(iconShown: true) == nil)
+    let hidden = try #require(MenuBarCopy.settingsExplanation(iconShown: false))
     #expect(hidden.contains("summon key"))
     #expect(hidden.contains("open Thoughts again"))
   }

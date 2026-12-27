@@ -90,6 +90,11 @@ final class ListFixture {
     model.now = Self.now
   }
 
+  func deliver() throws {
+    model.receive(.success(try sync.reconcile(nil)))
+    model.now = Self.now
+  }
+
   @discardableResult
   func addText(
     _ text: String, daysAgo: Double, done: Bool = false, source: Source? = nil,

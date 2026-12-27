@@ -49,7 +49,7 @@ final class PasteboardWriter {
   }
 
   @discardableResult
-  func write(imageAt url: URL, claim: Claim) async -> ImageWrite {
+  func write(imageAt url: URL, claim: Claim, linkingFile: Bool = true) async -> ImageWrite {
     let readImage = readImage
     let read = await Self.reading.run { readImage(url) }
     guard claim.number == claims, pasteboard.changeCount == claim.changeCount else {
@@ -63,7 +63,7 @@ final class PasteboardWriter {
     }
     pasteboard.clearContents()
     pasteboard.setData(png, forType: .png)
-    pasteboard.setString(url.absoluteString, forType: .fileURL)
+    if linkingFile { pasteboard.setString(url.absoluteString, forType: .fileURL) }
     noteOwn(pasteboard.changeCount)
     return .written
   }

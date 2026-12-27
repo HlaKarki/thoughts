@@ -11,6 +11,8 @@ struct SystemServices: Sendable {
   var requestAccessibility: @MainActor () -> Void
   var open: @MainActor (URL) -> Bool
   var appHandles: @MainActor (URL) -> Bool
+  var application: @MainActor (String) -> URL?
+  var openFile: @MainActor (_ file: URL, _ app: URL) async -> Bool
   var reveal: @MainActor (URL) -> Void
   var pasteboardAccess: @MainActor () -> NSPasteboard.AccessBehavior
   var chooseFolder: @MainActor (_ message: String, _ start: URL?) async -> URL?
@@ -31,6 +33,16 @@ struct SystemServices: Sendable {
     },
     open: { NSWorkspace.shared.open($0) },
     appHandles: { NSWorkspace.shared.urlForApplication(toOpen: $0) != nil },
+    application: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) },
+    openFile: { file, app in
+      do {
+        _ = try await NSWorkspace.shared.open(
+          [file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        return true
+      } catch {
+        return false
+      }
+    },
     reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
     pasteboardAccess: { NSPasteboard.general.accessBehavior },
     chooseFolder: { message, start in

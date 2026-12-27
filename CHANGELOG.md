@@ -2,6 +2,38 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## 1.5.0 (2026-12-26)
+
+### Added
+
+- In the list, ⌘X cuts the selected thoughts: it copies them like ⌘C and moves them to the Trash, and ⌘Z puts them back. Cut is also in the ⌘K menu.
+- In the list, ⌘A selects every thought shown.
+- In Settings, under Agents, Choose… lists the apps that can use your thoughts. Claude Desktop, LM Studio, Zed, OpenCode and Claude Duet are new in the list, and apps you don't have are at the bottom.
+
+### Changed
+
+- Settings is shorter and sorted into Shortcuts, Capture, Storage, General and Agents. Each watched folder has its own button to stop watching it, and the Storage folder menu has Change… and Show in Finder.
+- When Settings can't move your thoughts, change Open at login or install the `thoughts` command, an alert says what failed and why.
+- The Settings window is as tall as its content, so nothing is cut off. On a small display it stays inside the display and scrolls, also when you move through it with Tab. It no longer minimizes.
+
+### Fixed
+
+- A thought you add while the panel is open now shows in full at the bottom of the list, including its labels and its screenshot.
+- New thoughts and screenshots now save when your folder is on a network drive, or on an ExFAT or FAT32 drive like most USB sticks. Before, saving there failed with "Operation not supported".
+- When you change a thought and a network drive refuses to replace its file, or its connection drops at that moment, Thoughts now tries again and saves the change another way if it has to. Before, the thought could disappear.
+- You can now undo a change to a thought on a network drive. Before, Thoughts said "Couldn't undo. The thought changed since then."
+- ⌘Z now undoes several edits one by one. Before, undo stopped after the first one and did nothing until you restarted Thoughts. After an edit you cancel, ⌘Z now also undoes what you did before it.
+- When a thought can't be deleted, it now stays selected instead of the one next to it. If your folder is on a drive with no Trash, like most network drives, the panel says so, and you can delete the thought in Finder.
+- When you delete a thought and Thoughts can't read its file, for example because a network drive doesn't answer, the thought now stays in the list and the panel tells you. Before, it disappeared from the list while its file stayed.
+- The message at the bottom of the panel no longer cuts off how to undo what you just did, for example after you delete several thoughts or rename a label.
+- Gray text in Settings is easier to read in light and dark mode, and gets stronger when Increase Contrast is on.
+- When a folder change fails after your thoughts are already in the new folder, labels and screenshot offers now follow that folder too.
+- VoiceOver now says what each shortcut field is for, in Settings and when you set up Thoughts, and what the Install… button in Settings installs.
+- Tab and Shift-Tab now move out of a shortcut field, in Settings and when you set up Thoughts.
+- Settings now keeps your place for the keyboard when you come back to it from a dialog, another window or another app.
+- After macOS asks for your password to install the `thoughts` command, Settings comes back to the front.
+- While Settings is open, it now keeps up with what you change elsewhere: Paste from other apps, Open at login and the folder macOS saves screenshots to.
+
 ## 1.4.0 (2026-12-13)
 
 ### Added

@@ -281,8 +281,10 @@ private func decodeRecords(_ text: String) throws -> [ThoughtRecord] {
   #expect(exitCode(for: ThoughtsError.deletedOnDisk(id)) == 4)
   #expect(exitCode(for: ThoughtsError.folderNotEmpty(["a"])) == 4)
   #expect(exitCode(for: ThoughtsError.clipboardChanged) == 4)
+  #expect(exitCode(for: ThoughtsError.noTrash("no Trash for a.md")) == 4)
   #expect(exitCode(for: CocoaError(.fileReadNoPermission)) == 4)
   #expect(errorMessage(for: ThoughtsError.io("one\ntwo")) == "one two")
+  #expect(errorMessage(for: ThoughtsError.noTrash("no Trash for a.md")) == "no Trash for a.md")
 }
 
 @Test func stdinThatCantBeReadThrowsInsteadOfCrashing() throws {

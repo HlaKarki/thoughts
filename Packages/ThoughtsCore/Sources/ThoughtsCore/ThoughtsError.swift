@@ -8,6 +8,7 @@ public enum ThoughtsError: Error, Equatable, Sendable {
   case deletedOnDisk(ThoughtID)
   case folderNotEmpty([String])
   case clipboardChanged
+  case noTrash(String)
   case io(String)
 }
 
@@ -28,6 +29,8 @@ extension ThoughtsError: LocalizedError {
       String(localized: "The folder isn't empty")
     case .clipboardChanged:
       String(localized: "The clipboard changed")
+    case .noTrash:
+      String(localized: "This drive has no Trash. Delete in Finder instead.")
     case .io(let detail):
       detail
     }

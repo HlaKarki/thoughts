@@ -288,6 +288,7 @@ struct LabelMenuTests {
       CGEvent(
         scrollWheelEvent2Source: nil, units: units, wheelCount: 1, wheel1: amount, wheel2: 0,
         wheel3: 0))
+    cg.flags = []
     cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
     cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
     return try #require(NSEvent(cgEvent: cg))

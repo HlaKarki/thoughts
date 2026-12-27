@@ -32,8 +32,7 @@ struct ThoughtListView: View {
           position.scrollTo(edge: .bottom)
         }
         .onChange(of: model.addedCount) {
-          guard let last = model.visible.last else { return }
-          scroller.scrollTo(last.fileName, anchor: .bottom)
+          position.scrollTo(edge: .bottom)
         }
         .onChange(of: model.selection.last) {
           guard model.followsCursor, let name = model.selection.last else { return }

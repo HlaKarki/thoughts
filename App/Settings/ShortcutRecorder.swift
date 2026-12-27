@@ -19,6 +19,7 @@ struct ShortcutRecorder: NSViewRepresentable {
     let recorder = KeyboardShortcuts.RecorderCocoa(for: name) { shortcut in
       context.coordinator.onChange?(shortcut)
     }
+    recorder.setContentHuggingPriority(.defaultLow, for: .horizontal)
     context.coordinator.watch(recorder)
     return recorder
   }
@@ -26,6 +27,30 @@ struct ShortcutRecorder: NSViewRepresentable {
   func updateNSView(_ recorder: KeyboardShortcuts.RecorderCocoa, context: Context) {
     context.coordinator.onChange = onChange
     recorder.shortcutName = name
+  }
+
+  static func tabOut(with event: NSEvent) -> Bool {
+    guard event.type == .keyDown, let window = event.window,
+      let editor = window.firstResponder as? NSText,
+      let recorder = editor.delegate as? KeyboardShortcuts.RecorderCocoa
+    else { return false }
+    let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    switch (event.specialKey, modifiers) {
+    case (.tab, []): window.selectKeyView(following: recorder)
+    case (.backTab, .shift): window.selectKeyView(preceding: recorder)
+    default: return false
+    }
+    let isOnlyStop = (window.firstResponder as? NSText)?.delegate === recorder
+    if isOnlyStop { window.makeFirstResponder(nil) }
+    return true
+  }
+
+  static func refuseInitialFocus(in window: NSWindow) {
+    var views = [window.contentView].compactMap { $0 }
+    while let view = views.popLast() {
+      (view as? KeyboardShortcuts.RecorderCocoa)?.viewDidMoveToWindow()
+      views += view.subviews
+    }
   }
 
   @MainActor

@@ -178,7 +178,7 @@ public struct StorageLocation: Sendable {
   }
 
   func updateSettings(_ change: (inout [String: Any]) -> Void) throws {
-    let version = (try? AtomicFile.info(at: settingsFile))?.version
+    let version = (try? AtomicFile.uncachedInfo(at: settingsFile))?.version
     var settings = try readSettings()
     change(&settings)
     do {

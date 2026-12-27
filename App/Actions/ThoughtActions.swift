@@ -37,6 +37,7 @@ final class ThoughtActions {
   func perform(_ command: KeyCommand) {
     switch command {
     case .copy: copy()
+    case .cut: cut()
     case .copyPath: copyPath()
     case .toggleDone: toggleDone()
     case .delete: delete()
@@ -66,16 +67,35 @@ final class ThoughtActions {
   }
 
   private func copy() {
-    guard let thoughts = selectedThoughts(), let store = makeStore() else { return }
+    guard let thoughts = selectedThoughts() else { return }
+    copy(thoughts) { [list] in list.confirm(String(localized: "Copied")) }
+  }
+
+  private func cut() {
+    guard let thoughts = selectedThoughts() else { return }
+    copy(thoughts, linkingFile: false) { [self] in
+      trash(thoughts) { count in
+        count == 1
+          ? String(localized: "Copied and moved to the Trash. Press ⌘Z to put it back.")
+          : String(localized: "Copied and moved \(count) to the Trash. Press ⌘Z to undo.")
+      }
+    }
+  }
+
+  private func copy(
+    _ thoughts: [Thought], linkingFile: Bool = true,
+    then copied: @escaping @MainActor () -> Void
+  ) {
+    guard let store = makeStore() else { return }
     guard thoughts.count == 1, let only = thoughts.first else {
       pasteboard.write(text: CopyFormat.markdownList(thoughts, store: store))
-      list.confirm(String(localized: "Copied"))
+      copied()
       return
     }
     switch only.content {
     case .text(let text):
       pasteboard.write(text: text)
-      list.confirm(String(localized: "Copied"))
+      copied()
     case .image:
       guard let image = store.imageURL(of: only) else {
         list.tell(String(localized: "That image file isn't there anymore"))
@@ -83,9 +103,9 @@ final class ThoughtActions {
       }
       let claim = pasteboard.claim()
       enqueue { [pasteboard, weak list] in
-        switch await pasteboard.write(imageAt: image, claim: claim) {
+        switch await pasteboard.write(imageAt: image, claim: claim, linkingFile: linkingFile) {
         case .written:
-          list?.confirm(String(localized: "Copied"))
+          copied()
         case .superseded:
           break
         case .missing:
@@ -148,8 +168,19 @@ final class ThoughtActions {
 
   private func delete() {
     guard let thoughts = selectedThoughts() else { return }
+    trash(thoughts) { count in
+      count == 1
+        ? String(localized: "Moved to the Trash. Press ⌘Z to put it back.")
+        : String(localized: "Moved \(count) thoughts to the Trash. Press ⌘Z to undo.")
+    }
+  }
+
+  private func trash(
+    _ thoughts: [Thought], confirmation: @escaping @MainActor (Int) -> String
+  ) {
     let ids = thoughts.map(\.id)
     let names = Set(thoughts.map { $0.file.lastPathComponent })
+    let selected = list.selection
     let neighbor = list.neighbor(excluding: names)
     list.holdRemoval(of: names)
     list.selection = neighbor.map { [$0] } ?? []
@@ -159,24 +190,29 @@ final class ThoughtActions {
         var landed: [TrashedFile] = []
         do {
           try store.delete(ids, landing: &landed)
-          return Attempt(value: landed.isEmpty ? nil : landed)
+          guard !landed.isEmpty else {
+            throw ThoughtsError.notFound(ids.map(\.rawValue).joined(separator: ", "))
+          }
+          return Attempt(value: landed)
         } catch {
           return Attempt(value: landed.isEmpty ? nil : landed, failure: error)
         }
       },
       rollback: { [list] landed in
-        let gone = Set((landed ?? []).map { $0.original.lastPathComponent })
+        let gone = Self.originalNames(of: landed ?? [])
         list.releaseRemoval(of: names.subtracting(gone))
+        list.reselect(selected.filter { !gone.contains($0) }, ifStillOn: neighbor)
       },
       finish: { [self] files in
+        list.releaseRemoval(of: names.subtracting(Self.originalNames(of: files)))
         record(.restore(files))
         let count = files.filter { Self.isThoughtFile($0.original) }.count
-        list.confirm(
-          count == 1
-            ? String(localized: "Moved to the Trash. Press ⌘Z to put it back.")
-            : String(localized: "Moved \(count) thoughts to the Trash. Press ⌘Z to put them back."),
-          lingers: true)
+        list.confirm(confirmation(count), lingers: true)
       })
+  }
+
+  private static func originalNames(of files: [TrashedFile]) -> Set<String> {
+    Set(files.map { $0.original.lastPathComponent })
   }
 
   private func clearDone() {
@@ -228,9 +264,8 @@ final class ThoughtActions {
       return String(localized: "Cleared the done thoughts. Press ⌘Z to bring them back.")
     }
     return count == 1
-      ? String(localized: "Cleared 1 done thought in \(label). Press ⌘Z to bring it back.")
-      : String(
-        localized: "Cleared \(count) done thoughts in \(label). Press ⌘Z to bring them back.")
+      ? String(localized: "Cleared 1 done thought in \(label). Press ⌘Z to undo.")
+      : String(localized: "Cleared \(count) done thoughts in \(label). Press ⌘Z to undo.")
   }
 
   private func submitName() {

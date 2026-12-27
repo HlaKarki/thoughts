@@ -91,8 +91,7 @@ struct UndoTests {
     model.selection = [second, third].map { $0.file.lastPathComponent }
     rig.actions.perform(.delete)
     await rig.actions.pending?.value
-    #expect(
-      model.feedback?.text == "Moved 2 thoughts to the Trash. Press ⌘Z to put them back.")
+    #expect(model.feedback?.text == "Moved 2 thoughts to the Trash. Press ⌘Z to undo.")
     rig.actions.undoManager.undo()
     try rig.fixture.reload()
     #expect(Self.names(rig).count == 3)
@@ -362,10 +361,13 @@ struct UndoTests {
     let first = try fixture.addText("one", daysAgo: 3)
     let second = try fixture.addText("two", daysAgo: 2)
     let third = try fixture.addText("three", daysAgo: 1)
+    try fixture.addText("not selected", daysAgo: 4)
     try fixture.reload()
+    fixture.model.focus = .list
     fixture.model.selection = [first, second, third].map { $0.file.lastPathComponent }
     actions.perform(.delete)
     await actions.pending?.value
+    #expect(fixture.model.selection == [second, third].map { $0.file.lastPathComponent })
     #expect(fixture.model.feedback?.text == "The Trash is full")
     #expect(fixture.model.feedback?.kind == .message)
     #expect(!FileManager.default.fileExists(atPath: first.file.path))
@@ -930,8 +932,7 @@ extension UndoTests {
     rig.actions.perform(.clearDone)
     await rig.actions.pending?.value
     #expect(try Self.stored(rig).map(\.cleared) == [true, true, false, false])
-    #expect(
-      model.feedback?.text == "Cleared 2 done thoughts in agent. Press ⌘Z to bring them back.")
+    #expect(model.feedback?.text == "Cleared 2 done thoughts in agent. Press ⌘Z to undo.")
     rig.actions.undoManager.undo()
     #expect(try Self.stored(rig).allSatisfy { !$0.cleared })
   }

@@ -7,6 +7,36 @@ import ThoughtsCore
 @MainActor
 @Suite(.serialized, .throwaway)
 struct PanelReportTests {
+  @Test func commandXCutsTheSelectedThoughtAndCommandZPutsItBack() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two", "three"])
+      try await harness.show()
+      await harness.press(.up)
+      let newest = try #require(harness.list.visible.last?.fileName)
+      #expect(harness.list.selection == [newest])
+      await harness.press(.character("x"), .command)
+      await harness.actions.pending?.value
+      #expect(harness.board.string(forType: .string) == "three")
+      #expect(harness.trash.all.map(\.lastPathComponent) == [newest])
+      await harness.press(.character("z"), .command)
+      try harness.fixture.reload()
+      #expect(harness.list.visible.map(\.fileName).last == newest)
+    }
+  }
+
+  @Test func commandASelectsEveryThoughtInTheList() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two", "three"])
+      try await harness.show()
+      await harness.press(.character("a"), .command)
+      #expect(harness.list.selection.isEmpty)
+      await harness.press(.up)
+      await harness.press(.character("a"), .command)
+      #expect(harness.list.selection == harness.list.visible.map(\.fileName))
+      #expect(harness.list.focus == .list)
+    }
+  }
+
   @Test func arrowKeysInTheActionsMenuMoveItsHighlightAndKeepTheSelection() async throws {
     try await PanelHarness.run { harness in
       try harness.seed(["one", "two", "three"])
@@ -262,6 +292,69 @@ struct PanelReportTests {
     }
   }
 
+  enum Arrival: CaseIterable {
+    case typed
+    case typedWithLabel
+    case external
+    case externalWithLabel
+    case externalImage
+  }
+
+  @Test(arguments: Arrival.allCases)
+  func aNewThoughtLandsWithItsWholeRowInView(_ arrival: Arrival) async throws {
+    try await PanelHarness.run { harness in
+      try harness.fixture.addText("older", daysAgo: 50, tags: ["work"])
+      for number in 1...40 {
+        try harness.fixture.addText("thought \(number)", daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the show")
+      switch arrival {
+      case .typed, .typedWithLabel:
+        if arrival == .typedWithLabel { harness.input.pick("work") }
+        await harness.type("the newest")
+        await harness.press(.returnKey)
+        await harness.submitted()
+        try harness.fixture.deliver()
+      case .external, .externalWithLabel:
+        try harness.fixture.addText(
+          "the newest", daysAgo: 0, tags: arrival == .externalWithLabel ? ["work"] : [])
+        try harness.fixture.deliver()
+      case .externalImage:
+        try harness.fixture.addScreenshot(note: "", daysAgo: 0)
+        try harness.fixture.deliver()
+      }
+      await harness.settle("after the add")
+      #expect(harness.list.visible.count == 42)
+      #expect(harness.list.addedCount == 1)
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the add")
+    }
+  }
+
+  @Test func aNewThoughtBringsAListScrolledUpBackToItsBottom() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...40 {
+        try harness.fixture.addText("thought \(number)", daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      let list = try #require(harness.listScroller)
+      let document = try #require(list.documentView)
+      let top =
+        document.isFlipped ? document.bounds.minY : document.bounds.maxY - list.contentSize.height
+      list.contentView.scroll(to: NSPoint(x: 0, y: top))
+      list.reflectScrolledClipView(list.contentView)
+      await harness.settle("after scrolling up")
+      #expect(try #require(harness.bottomGap(of: list)) > 400, "\(harness.scrollReport(list))")
+      try harness.fixture.addText("the newest", daysAgo: 0, tags: ["work"])
+      try harness.fixture.deliver()
+      await harness.settle("after the add")
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) after the add")
+    }
+  }
+
   @Test func theFirstSummonOfAPanelNeverLaidOutFocusesTheInput() async throws {
     try await PanelHarness.run(laidOut: false) { harness in
       try harness.seed(["one", "two"])
@@ -466,6 +559,111 @@ struct PanelReportTests {
       #expect(harness.list.editText == "firstx")
       await harness.press(.character("z"), .command)
       #expect(harness.list.editText == "first")
+    }
+  }
+
+  @Test func commandZUndoesTypingInAnEditAfterItsLabelMenu() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["first"])
+      try await harness.show()
+      await harness.press(.up)
+      await harness.press(.returnKey)
+      await harness.type("x")
+      await harness.press(.character("l"), .command)
+      #expect(harness.list.focus == .picker)
+      await harness.press(.escape)
+      #expect(harness.list.focus == .edit)
+      #expect(harness.list.editText == "firstx")
+      await harness.press(.character("z"), .command)
+      #expect(harness.list.editText == "first")
+    }
+  }
+
+  @Test func commandZGoesBackThroughSavedEditsOneByOne() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one"])
+      try await harness.show()
+      await harness.press(.up)
+      for addition in ["a", "b"] {
+        await harness.press(.returnKey)
+        await harness.type(addition)
+        harness.endEventUndoGroup()
+        await harness.press(.returnKey)
+        await harness.actions.pending?.value
+        await harness.settle()
+        harness.endEventUndoGroup()
+      }
+      #expect(try harness.storedTexts == ["oneab"])
+      try #require(
+        harness.panel.sharedUndoManager.undoCount == 2, "typing from a closed edit stayed undoable")
+      await harness.press(.character("z"), .command)
+      #expect(try harness.storedTexts == ["onea"])
+      await harness.press(.character("z"), .command)
+      #expect(try harness.storedTexts == ["one"])
+      await harness.press(.character("z"), .command)
+      #expect(harness.list.feedback?.text == "Nothing to undo")
+      await harness.press(.character("z"), [.command, .shift])
+      #expect(try harness.storedTexts == ["onea"])
+      await harness.press(.character("z"), [.command, .shift])
+      #expect(try harness.storedTexts == ["oneab"])
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func commandZAfterACancelledEditBringsBackADeletedThought(whenItsTextWasCleared: Bool)
+    async throws
+  {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two"])
+      try await harness.show()
+      await harness.press(.up)
+      await harness.press(.delete, .command)
+      await harness.actions.pending?.value
+      await harness.settle()
+      #expect(try harness.storedTexts == ["one"])
+      harness.endEventUndoGroup()
+      await harness.press(.returnKey)
+      #expect(harness.list.focus == .edit)
+      if whenItsTextWasCleared {
+        for _ in "one" { await harness.press(.delete) }
+      } else {
+        await harness.type("x")
+      }
+      #expect(harness.list.editText == (whenItsTextWasCleared ? "" : "onex"))
+      harness.endEventUndoGroup()
+      await harness.press(.escape)
+      #expect(harness.list.editing == nil)
+      harness.endEventUndoGroup()
+      try #require(
+        harness.panel.sharedUndoManager.undoCount == 1, "typing from a closed edit stayed undoable")
+      await harness.press(.character("z"), .command)
+      await harness.actions.pending?.value
+      #expect(try harness.storedTexts.sorted() == ["one", "two"])
+    }
+  }
+
+  @Test func anEditThatEndsUnderItsLabelMenuLeavesNoTypingToUndo() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two"])
+      try await harness.show()
+      let newest = try #require(
+        try harness.fixture.store.entries().compactMap(\.thought).first {
+          $0.content == .text("two")
+        })
+      await harness.press(.up)
+      await harness.press(.returnKey)
+      await harness.type("x")
+      harness.endEventUndoGroup()
+      await harness.press(.character("l"), .command)
+      #expect(harness.list.focus == .picker)
+      let editor = try #require(
+        PanelHarness.views(of: EditTextView.self, in: harness.hosting).first)
+      try FileManager.default.removeItem(at: newest.file)
+      try harness.fixture.deliver()
+      #expect(await PanelHarness.waitUntil { editor.string.isEmpty })
+      harness.endEventUndoGroup()
+      #expect(
+        !harness.panel.sharedUndoManager.canUndo, "typing from a closed edit stayed undoable")
     }
   }
 

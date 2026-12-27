@@ -2,32 +2,27 @@ import SwiftUI
 
 struct AgentsSection: View {
   let model: SettingsModel
+  @Binding var showsAgents: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("Agents can list, add, search and edit your thoughts through MCP.")
-        .font(.system(size: 12))
-        .lineSpacing(2)
-        .foregroundStyle(Color.helpGray)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
-      RowDivider()
-      if model.isTranslocated {
-        Text("Move Thoughts to your Applications folder and open it again to connect an agent.")
-          .font(.system(size: 12))
-          .lineSpacing(2)
-          .foregroundStyle(Color.helpGray)
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 12)
-          .padding(.vertical, 12)
-      } else {
-        CommandLineRow(model: model)
-        ForEach(model.setups, id: \.agent) { setup in
-          RowDivider()
-          AgentRow(model: model, setup: setup)
+    if model.isTranslocated {
+      SettingsRow(
+        title: "Connect an agent",
+        note: .help(String(localized: "Move Thoughts to Applications, then open it again."))
+      ) {}
+    } else {
+      SettingsRow(
+        title: "Connect an agent",
+        note: .help(String(localized: "Let Claude, Codex, Cursor and others use your thoughts."))
+      ) {
+        Button("Choose…") {
+          model.refreshAgents()
+          showsAgents = true
         }
+        .accessibilityLabel("Choose an agent")
       }
+      RowDivider()
+      CommandLineRow(model: model)
     }
   }
 }
@@ -35,91 +30,33 @@ struct AgentsSection: View {
 private struct CommandLineRow: View {
   let model: SettingsModel
 
-  private var status: LocalizedStringKey {
+  private var status: String {
     switch model.commandLine {
-    case .ready: "thoughts is ready in Terminal"
-    case .missing: "Not installed"
-    case .other: "Another thoughts is installed"
+    case .ready: String(localized: "thoughts is ready in Terminal")
+    case .missing: String(localized: "Not installed")
+    case .other: String(localized: "Another thoughts is installed")
     }
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      SettingsRow(title: "Command line tool") {
-        HStack(spacing: 8) {
-          Text(status)
-            .font(.system(size: 13))
-            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-          switch model.commandLine {
-          case .ready:
-            EmptyView()
-          case .missing:
-            Button("Install…") { Task { await model.installCommandLine() } }
-              .disabled(model.isInstallingCommandLine)
-          case .other:
-            if model.commandLine.canReplace {
-              Button("Replace…") { Task { await model.installCommandLine() } }
-                .disabled(model.isInstallingCommandLine)
-            }
-          }
+    SettingsRow(title: "Command line tool") {
+      RowStatusText(status: .plain(status))
+      switch model.commandLine {
+      case .ready:
+        EmptyView()
+      case .missing:
+        installButton("Install…", spoken: "Install command line tool")
+      case .other:
+        if model.commandLine.canReplace {
+          installButton("Replace…", spoken: "Replace command line tool")
         }
       }
-      if let error = model.commandLineError {
-        Text(verbatim: error)
-          .font(.system(size: 11))
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 10)
-      }
-    }
-  }
-}
-
-private struct AgentRow: View {
-  let model: SettingsModel
-  let setup: AgentSetup
-
-  private var isOpen: Bool {
-    if case .open = setup.action { return true }
-    return false
-  }
-
-  private var available: Bool { !isOpen || model.openable.contains(setup.agent) }
-
-  private var buttonTitle: LocalizedStringKey {
-    switch setup.agent {
-    case .claudeCode, .codex: "Copy command"
-    case .cursor: "Add to Cursor"
-    case .vsCode: "Add to VS Code"
-    case .other: "Copy JSON"
     }
   }
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      SettingsRow(title: LocalizedStringKey(setup.agent.name)) {
-        HStack(spacing: 8) {
-          if !available {
-            Text("Not installed")
-              .font(.system(size: 13))
-              .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-          }
-          Button {
-            if isOpen { model.openSetup(setup) } else { model.copySetup(setup) }
-          } label: {
-            if model.copied == setup.agent { Text("Copied") } else { Text(buttonTitle) }
-          }
-          .disabled(!available)
-        }
-      }
-      if model.openFailed == setup.agent {
-        Text(verbatim: String(localized: "Couldn't open \(setup.agent.name)"))
-          .font(.system(size: 11))
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .padding(.horizontal, 12)
-          .padding(.bottom, 10)
-      }
-    }
+  private func installButton(_ title: LocalizedStringKey, spoken: LocalizedStringKey) -> some View {
+    Button(title) { Task { await model.installCommandLine() } }
+      .disabled(model.isInstallingCommandLine)
+      .accessibilityLabel(spoken)
   }
 }

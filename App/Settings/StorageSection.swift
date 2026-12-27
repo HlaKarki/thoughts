@@ -3,50 +3,51 @@ import SwiftUI
 struct StorageSection: View {
   let model: SettingsModel
 
+  private var note: RowNote {
+    model.storageMissing
+      ? .warning(String(localized: "Folder not found. Use Change… to point to it."))
+      : .help(model.storageText)
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      SettingsRow(title: "Storage folder") {
-        HStack(spacing: 8) {
-          Button {
-            model.showStorageInFinder()
-          } label: {
-            HStack(spacing: 8) {
-              Image(
-                systemName: model.storageMissing ? "exclamationmark.triangle.fill" : "folder.fill"
-              )
-              .foregroundStyle(
-                model.storageMissing ? Color(nsColor: .systemOrange) : Color(nsColor: .systemGray))
-              VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: model.storageText)
-                  .font(.system(size: 13))
-                  .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-                  .lineLimit(1)
-                  .truncationMode(.middle)
-                if model.storageMissing {
-                  Text("Thoughts can't find this folder. Use Change… to point to it.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-              }
-            }
-            .contentShape(Rectangle())
+    SettingsRow(title: "Storage folder", note: note, keepsTwoLines: true) {
+      Menu {
+        StorageMenuItems(model: model)
+      } label: {
+        if model.isMoving {
+          Text("Moving…")
+        } else {
+          HStack(spacing: 6) {
+            Image(systemName: "folder.fill")
+              .foregroundStyle(Color(nsColor: model.storageMissing ? .systemGray : .systemBlue))
+            Text(verbatim: model.storageFolder.lastPathComponent)
           }
-          .buttonStyle(.plain)
-          Button("Change…") { Task { await model.moveStorage() } }
-            .disabled(model.isMoving)
         }
-        .frame(height: 44)
       }
-      if let error = model.storageError {
-        Text(verbatim: error)
-          .font(.system(size: 11))
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 12)
-          .padding(.bottom, 10)
-      }
+      .menuStyle(.button)
+      .frame(maxWidth: 160, alignment: .trailing)
+      .fixedSize(horizontal: false, vertical: true)
+      .disabled(model.isMoving)
+      .help(model.storageText)
+      .accessibilityLabel("Storage folder")
+      .accessibilityValue(model.isMoving ? String(localized: "Moving…") : model.storageText)
     }
+    .lineLimit(1)
+    .truncationMode(.middle)
+  }
+}
+
+struct StorageMenuItems: View {
+  let model: SettingsModel
+
+  var body: some View {
+    Toggle(isOn: .constant(true)) {
+      Text(verbatim: model.storageFolder.lastPathComponent)
+      Text(verbatim: model.storageText)
+    }
+    Divider()
+    Button("Show in Finder") { model.showStorageInFinder() }
+      .disabled(model.storageMissing)
+    Button("Change…") { Task { await model.moveStorage() } }
   }
 }

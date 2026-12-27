@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 import ThoughtsCore
 
@@ -59,13 +60,16 @@ struct WindowFrontTests {
       return try #require(made)
     }
 
-    func settings(mover: StorageMover = SettingsFixtures.mover()) throws -> SettingsModel {
+    func settings(
+      mover: StorageMover = SettingsFixtures.mover(), shell: AdminShell = AdminShell { _ in }
+    ) throws -> SettingsModel {
       let preferences = try SettingsFixtures.preferences()
       var made: SettingsModel?
       let controller = SettingsWindowController(front: fronting.front, returns: apps.returns) {
         [system, login] in
         let model = try! SettingsFixtures.settings(
-          system: system, preferences: preferences, login: login, mover: mover)
+          system: system, preferences: preferences, login: login, mover: mover,
+          adminShell: shell)
         made = model
         return model
       }
@@ -138,6 +142,26 @@ struct WindowFrontTests {
     controller.show()
     #expect(fronting.events == Self.fromBehindAnotherApp + Self.again)
     #expect(PanelHarness.ownWindowsOnScreens().isEmpty)
+  }
+
+  @Test func aWindowThatOpensAgainDoesNotStartInItsShortcutField() async {
+    let front = WindowFront(
+      visibility: AppVisibility(isHidden: { false }, unhide: {}), activateIgnoringOtherApps: {})
+    let window = NSWindow(
+      contentRect: CGRect(
+        origin: PanelHarness.offscreenFrame().origin, size: CGSize(width: 200, height: 70)),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.animationBehavior = .none
+    window.contentView = NSHostingView(rootView: ShortcutRecorder(for: .summon).padding(20))
+    window.layoutIfNeeded()
+    for _ in 1...2 {
+      await Task {}.value
+      front.bring(window)
+      #expect(window.isVisible)
+      #expect(window.firstResponder === window)
+      window.close()
+    }
   }
 
   @Test func theLaunchFailureAlertComesToTheFrontBeforeItWaitsForAClick() {
@@ -443,6 +467,31 @@ struct WindowFrontTests {
     #expect(rig.events == Self.fromBehindAnotherApp)
     hold.release()
     await moving.value
+    #expect(rig.events == Self.fromBehindAnotherApp + Self.again)
+  }
+
+  @Test(arguments: [true, false])
+  func theSettingsWindowComesBackAfterThePasswordForAnInstallThatEndsInNothing(
+    _ cancelled: Bool
+  ) async throws {
+    let rig = Returning()
+    let hold = Hold()
+    let queue = BlockingQueue("thoughts.tests.password")
+    defer { hold.release() }
+    let model = try rig.settings(
+      shell: AdminShell { _ in
+        await queue.run { hold.pass() }
+        if cancelled { throw AdminShell.Cancelled() }
+        throw AdminShell.Failed(message: "Refused")
+      })
+    let installing = Task { await model.installCommandLine() }
+    await hold.waitForArrivals(1)
+    rig.apps.activate(Apps.passwordPrompt)
+    rig.apps.close(Apps.passwordPrompt)
+    rig.apps.activate(Apps.finder)
+    #expect(rig.events == Self.fromBehindAnotherApp)
+    hold.release()
+    await installing.value
     #expect(rig.events == Self.fromBehindAnotherApp + Self.again)
   }
 
