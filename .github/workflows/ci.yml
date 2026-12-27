@@ -12,6 +12,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Select Xcode
         run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+      - name: Keep the built comment checker
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: Tools/CommentCheck/.build
+          key: comment-check-xcode-${{ env.XCODE }}-${{ hashFiles('Tools/CommentCheck/Package.*', 'Tools/CommentCheck/Sources/**', 'Tools/CommentCheck/Tests/**') }}
       - name: Format check
         run: git ls-files -z --cached --others --exclude-standard '*.swift' | xargs -0 xcrun swift-format lint --strict
       - name: Comment check
@@ -25,6 +30,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Select Xcode
         run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+      - name: Keep the downloaded packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: core-packages-xcode-${{ env.XCODE }}-${{ hashFiles('Packages/ThoughtsCore/Package.resolved') }}
       - name: Core tests
         run: swift test --package-path Packages/ThoughtsCore --only-use-versions-from-resolved-file
       - name: Core tests on one thread pool
@@ -48,6 +58,11 @@ jobs:
           echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Keep the downloaded packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: app-packages-xcode-${{ env.XCODE }}-${{ hashFiles('Config/Package.resolved') }}
       - name: App build
         run: |
           xcodegen generate
