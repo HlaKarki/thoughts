@@ -11,12 +11,24 @@ extension Thought {
 
 enum PreviewImageLoader {
   static let maxPixel: CGFloat = 1400
+  static let sharpestScale: CGFloat = 2
 
-  static func load(_ url: URL) async -> CGImage? {
-    await Task.detached(priority: .userInitiated) { decode(url) }.value
+  static func load(_ url: URL, maxPixel: CGFloat) async -> CGImage? {
+    await Task.detached(priority: .userInitiated) { decode(url, maxPixel: maxPixel) }.value
   }
 
-  static func decode(_ url: URL) -> CGImage? {
+  @Sendable
+  static func realSize(of url: URL) async -> CGSize? {
+    await Task.detached(priority: .userInitiated) {
+      guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        let pixels = ImagePixels(of: source)
+      else { return nil }
+      return CGSize(
+        width: pixels.size.width / pixels.perPoint, height: pixels.size.height / pixels.perPoint)
+    }.value
+  }
+
+  static func decode(_ url: URL, maxPixel: CGFloat = maxPixel) -> CGImage? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -32,22 +44,39 @@ struct PreviewHost: View {
   let list: ListModel
   var layout = PreviewCardLayout.full
   var size: CGSize?
+  var switchableSize: PreviewSize?
   var onImage: @MainActor (URL) -> Void = { _ in }
   @State private var image: CGImage?
+  @State private var imageURL: URL?
+
+  private struct Load: Equatable {
+    let url: URL?
+    let maxPixel: CGFloat
+  }
 
   var body: some View {
     Group {
       if let thought = list.previewThought {
-        PreviewView(thought: thought, image: image, layout: layout)
-          .task(id: thought.imageFileURL) {
-            image = nil
-            guard let url = thought.imageFileURL else { return }
-            image = await PreviewImageLoader.load(url)
-            if image != nil { onImage(url) }
-          }
+        PreviewView(
+          thought: thought, image: image, layout: layout, switchableSize: switchableSize,
+          onSwitch: { list.perform(.togglePreviewSize) }
+        )
+        .task(id: Load(url: thought.imageFileURL, maxPixel: layout.maxPixel)) {
+          await load(thought.imageFileURL)
+        }
       }
     }
     .frame(width: size?.width, height: size?.height, alignment: .top)
+  }
+
+  private func load(_ url: URL?) async {
+    if url != imageURL { image = nil }
+    imageURL = url
+    guard let url else { return }
+    let loaded = await PreviewImageLoader.load(url, maxPixel: layout.maxPixel)
+    guard !Task.isCancelled else { return }
+    image = loaded
+    if loaded != nil { onImage(url) }
   }
 }
 
@@ -59,8 +88,9 @@ struct PreviewCardLayout: Equatable {
   static let full = PreviewCardLayout(width: fullWidth)
   static let narrowest = PreviewCardLayout(width: minimumWidth)
 
-  let width: CGFloat
+  var width: CGFloat
   var mediaHeight: CGFloat
+  var picture: CGSize?
 
   init(width: CGFloat) {
     self.width = width
@@ -69,12 +99,19 @@ struct PreviewCardLayout: Equatable {
   }
 
   var mediaWidth: CGFloat { width - 2 * Self.padding }
+
+  var maxPixel: CGFloat {
+    guard let picture else { return PreviewImageLoader.maxPixel }
+    return (max(picture.width, picture.height) * PreviewImageLoader.sharpestScale).rounded(.up)
+  }
 }
 
 struct PreviewView: View {
   let thought: Thought
   let image: CGImage?
   var layout = PreviewCardLayout.full
+  var switchableSize: PreviewSize?
+  var onSwitch: @MainActor () -> Void = {}
   @Environment(\.colorScheme) private var colorScheme
 
   static let labelWidth: CGFloat = 74
@@ -82,6 +119,8 @@ struct PreviewView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       media
+        .contentShape(Rectangle())
+        .onTapGesture { onSwitch() }
       VStack(alignment: .leading, spacing: 10) {
         if let note {
           Text(verbatim: note)
@@ -110,12 +149,9 @@ struct PreviewView: View {
       }
       .padding(.horizontal, 6)
       .padding(.top, 18)
-      HStack(spacing: 14) {
-        if SourceOpener.canOpen(thought.source) {
-          KeyHint(label: "Open original", key: "⌘O")
-        }
-        KeyHint(label: "Copy", key: "⌘C")
-        KeyHint(label: "Close", key: "Space")
+      ViewThatFits(in: .horizontal) {
+        hints(showsOriginal: SourceOpener.canOpen(thought.source))
+        hints(showsOriginal: false)
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
       .padding(.top, 10)
@@ -133,6 +169,24 @@ struct PreviewView: View {
         .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
     }
     .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func hints(showsOriginal: Bool) -> some View {
+    HStack(spacing: 14) {
+      if let switchableSize {
+        let name: LocalizedStringKey = switchableSize == .small ? "Full size" : "Small size"
+        Button(action: onSwitch) {
+          KeyHint(label: name, key: "⇧Space")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+      }
+      if showsOriginal {
+        KeyHint(label: "Open original", key: "⌘O")
+      }
+      KeyHint(label: "Copy", key: "⌘C")
+      KeyHint(label: "Close", key: "Space")
+    }
   }
 
   @ViewBuilder
@@ -161,6 +215,7 @@ struct PreviewView: View {
             .resizable()
             .scaledToFit()
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(maxWidth: layout.picture?.width, maxHeight: layout.picture?.height)
         }
       }
       .frame(width: layout.mediaWidth, height: layout.mediaHeight)

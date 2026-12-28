@@ -150,8 +150,8 @@ enum KeyRouterCases {
       name: "A function key does not type", key: KeyEquivalent("\u{F708}"), focus: .list,
       characters: "\u{F708}", expected: nil),
     KeyRouterCase(
-      name: "Shift Space does not type", key: .space, modifiers: .shift, focus: .list,
-      characters: " ", expected: nil),
+      name: "Shift Space switches the preview size", key: .space, modifiers: .shift,
+      focus: .list, characters: " ", expected: .togglePreviewSize),
     KeyRouterCase(
       name: "Shift Return does not type", key: .return, modifiers: .shift, focus: .list,
       characters: "\r", expected: nil),

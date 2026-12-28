@@ -178,6 +178,7 @@ With a thought selected:
 | ⌘Return | Mark done, or mark not done. |
 | ⌘L | Add or remove labels. |
 | Space | Preview the thought. |
+| ⇧Space | Switch the preview between small and full size. |
 | ⌘C | Copy. |
 | ⌘X | Cut. Thoughts copies the thought and moves its file to the Trash, and ⌘Z puts it back. |
 | ⇧⌘C | Copy the file path. |

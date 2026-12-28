@@ -78,7 +78,7 @@ struct LiveEdgeTests {
         reducesMotion: { reducesMotion })
       self.controller = controller
       preview = PreviewWindowController(
-        list: fixture.model,
+        list: fixture.model, preferences: preferences,
         anchor: {
           controller.isShown ? (controller.restingFrame ?? controller.frame, controller.edge) : nil
         },

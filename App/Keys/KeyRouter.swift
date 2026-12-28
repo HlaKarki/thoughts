@@ -158,6 +158,7 @@ enum KeyRouter {
     case (.return, []): .edit
     case (.return, .command): .toggleDone
     case (.space, []): .preview
+    case (.space, .shift): .togglePreviewSize
     case (.delete, .command): .delete
     case (KeyEquivalent("c"), .command): .copy
     case (KeyEquivalent("x"), .command): .cut

@@ -66,4 +66,35 @@ struct ActionsSnapshotTests {
       }
     }
   }
+
+  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [PreviewSize.small, .full])
+  func thePreviewInBothSizes(_ appearance: NSAppearance.Name, _ size: PreviewSize) async throws {
+    let suffix = appearance == .aqua ? "light" : "dark"
+    let fixture = try ListFixture()
+    defer { withExtendedLifetime(fixture) {} }
+    let shot = try fixture.addScreenshot(
+      note: "", daysAgo: 0.3,
+      source: Source(app: "Editor", bundleID: "com.example.editor", window: "users.ts in api"),
+      pixels: (1528, 842))
+    let lines = (1...40).map { "\($0). Read the crash log and say why the retry loop never stops." }
+    let text = try fixture.addText(lines.joined(separator: "\n"), daysAgo: 0.2)
+    let visible = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+    let panel = PanelController.frame(in: visible, edge: .right)
+    let picture = PreviewContent.picture(CGSize(width: 764, height: 421))
+    for (name, thought, content) in [("image", shot, picture), ("text", text, .text)] {
+      let placed = PreviewWindowController.placement(
+        beside: panel, edge: .right, in: visible, size: size, content: content
+      ) { PreviewWindowController.height(of: thought, layout: $0) }
+      let image = thought.imageFileURL.flatMap {
+        PreviewImageLoader.decode($0, maxPixel: placed.layout.maxPixel)
+      }
+      let view = PreviewView(
+        thought: thought, image: image, layout: placed.layout, switchableSize: size)
+      let url = try SnapshotRenderer.render(
+        view, size: placed.frame.size, appearance: appearance,
+        name: "preview-\(size.rawValue)-\(name)-\(suffix)")
+      let bitmap = try #require(NSBitmapImageRep(data: Data(contentsOf: url)))
+      #expect(SnapshotTests.colorCount(of: bitmap) > 1)
+    }
+  }
 }

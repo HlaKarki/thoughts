@@ -106,7 +106,7 @@ final class AppState {
     self.actions = actions
     panel.onNothingToDo = { [actions] in actions.nothingToDo($0) }
     panel.defersHistory = { [actions] in actions.deferIfBusy($0) }
-    let preview = PreviewWindowController(list: list) { [panel] in
+    let preview = PreviewWindowController(list: list, preferences: preferences) { [panel] in
       panel.isShown ? (panel.restingFrame ?? panel.frame, panel.edge) : nil
     }
     self.preview = preview
@@ -182,11 +182,12 @@ final class AppState {
       preview.hide()
       input.isDropTargeted = false
     }
-    list.onCommand = { [panel, actions, input] command in
+    list.onCommand = { [panel, actions, input, preview] command in
       switch command {
       case .hidePanel: panel.hide()
       case .add: Task { await input.submit() }
       case .removeAttachment: input.removeAttachment()
+      case .togglePreviewSize: preview.switchSize()
       case .suggestMove(let delta): input.moveHighlight(delta)
       case .suggestPick: input.pickSuggestion(input.highlight)
       case .suggestClose: input.closeSuggestion()

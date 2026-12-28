@@ -94,7 +94,8 @@ struct AppVisibilityTests {
     let screen = Self.screen
     let anchor = PanelController.frame(in: screen.visible, edge: .right)
     let preview = PreviewWindowController(
-      list: fixture.model, anchor: { (anchor, .right) }, screens: { [screen] },
+      list: fixture.model, preferences: Preferences(defaults: try Throwaway.defaults()),
+      anchor: { (anchor, .right) }, screens: { [screen] },
       visibility: app.visibility)
     fixture.model.onPreviewChange = { preview.update(showing: $0) }
     fixture.model.select(shot.file.lastPathComponent, extend: false)

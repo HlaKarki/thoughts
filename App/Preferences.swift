@@ -53,6 +53,10 @@ final class Preferences {
     didSet { defaults.set(watchedFolders.map(\.path), forKey: Key.watchedFolders) }
   }
 
+  var previewSize: PreviewSize {
+    didSet { defaults.set(previewSize.rawValue, forKey: Key.previewSize) }
+  }
+
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     edge = defaults.string(forKey: Key.edge).flatMap(PanelEdge.init(rawValue:)) ?? .right
@@ -74,6 +78,8 @@ final class Preferences {
     watchedFolders = (defaults.stringArray(forKey: Key.watchedFolders) ?? []).map {
       URL(fileURLWithPath: $0, isDirectory: true)
     }
+    previewSize =
+      defaults.string(forKey: Key.previewSize).flatMap(PreviewSize.init(rawValue:)) ?? .small
   }
 
   var captureMethod: CaptureMethod {
@@ -108,5 +114,6 @@ final class Preferences {
     static let offersEnabled = "offersEnabled"
     static let showsMenuBarIcon = "showsMenuBarIcon"
     static let watchedFolders = "watchedFolders"
+    static let previewSize = "previewSize"
   }
 }
