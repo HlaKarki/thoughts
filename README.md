@@ -168,7 +168,7 @@ In the panel:
 | ⌘L | Pick labels for the thought you're writing. |
 | ⌃Tab, ⌃⇧Tab | Show the next or previous label in the strip. |
 | ⇧⌘L | Filter by a label. |
-| ⌘Z, ⇧⌘Z | Undo or redo your last change: a delete, Clear done, done or not done, or a saved edit. Typing in a field counts too. |
+| ⌘Z, ⇧⌘Z | Undo or redo your last change: a delete, Clear done, done or not done, a saved edit, or a label change. Typing in a field counts too. |
 | Esc | One step per press: remove an attached image, clear `#` from search, go back to All, then hide the panel. |
 
 With a thought selected:

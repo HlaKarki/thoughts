@@ -129,7 +129,7 @@ export const hero: Hero = {
     composer: 'Add a thought',
     hints: [
       { label: 'Select', keys: '↑' },
-      { label: 'Label', keys: '⌘L' },
+      { label: 'Filter', keys: '⇧⌘L' },
       { label: 'Search', keys: '⌘F' },
       { label: 'Hide', keys: 'esc' },
     ],
