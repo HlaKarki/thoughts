@@ -111,6 +111,102 @@ struct ListModelTests {
     #expect(model.selection == [names[0]])
   }
 
+  enum FilterChange: CaseIterable {
+    case nextLabel, previousLabel, click, commandClick, showLabel, clearHashInSearch
+  }
+
+  private static func twoLabels() throws -> (fixture: ListFixture, names: [String]) {
+    let fixture = try ListFixture()
+    let rows = try [("first", "work"), ("second", "prompt"), ("third", "work")]
+      .enumerated().map { offset, row in
+        try fixture.addText(row.0, daysAgo: Double(3 - offset), tags: [row.1])
+      }
+    try fixture.reload()
+    return (fixture, rows.map { $0.file.lastPathComponent })
+  }
+
+  @Test(arguments: FilterChange.allCases)
+  func aFilterChangeMovesTheSelectionOffAHiddenRow(_ change: FilterChange) throws {
+    let (fixture, names) = try Self.twoLabels()
+    let model = fixture.model
+    var previewed: String?
+    model.onPreviewChange = { previewed = $0?.file.lastPathComponent }
+    switch change {
+    case .nextLabel: model.strip.select("prompt")
+    case .clearHashInSearch:
+      model.strip.select("work")
+      model.query = "#prompt"
+    default:
+      model.strip.select("prompt")
+      model.strip.toggle("work")
+    }
+    model.select(names[1], extend: false)
+    if change == .clearHashInSearch {
+      model.focus = .search
+    } else {
+      model.perform(.preview)
+      #expect(previewed == names[1])
+    }
+
+    switch change {
+    case .nextLabel: model.perform(.stepLabel(1))
+    case .previousLabel: model.perform(.stepLabel(-1))
+    case .click: model.pick("work", .click)
+    case .commandClick: model.pick("prompt", .command)
+    case .showLabel: model.showLabel("work")
+    case .clearHashInSearch: model.perform(.clearHashtag)
+    }
+
+    #expect(model.visible.map(\.fileName) == [names[0], names[2]])
+    if change == .clearHashInSearch {
+      #expect(model.selection.isEmpty)
+      #expect(model.focus == .search)
+    } else {
+      #expect(model.selection == [names[0]])
+      #expect(model.focus == .list)
+      #expect(model.isPreviewing)
+      #expect(previewed == names[0])
+
+      model.strip.add("nothing")
+      model.pick("nothing", .click)
+      #expect(model.selection.isEmpty)
+      #expect(model.focus == .input)
+      #expect(!model.isPreviewing)
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func theMenuOpenedFromTheListLeavesAShownRowSelected(_ keepsOpen: Bool) throws {
+    let (fixture, names) = try Self.twoLabels()
+    let model = fixture.model
+    model.strip.add("nothing")
+    model.strip.select("prompt")
+    model.strip.toggle("work")
+    model.select(names[1], extend: false)
+    func pick(_ label: String) {
+      model.labelMenu?.query = label
+      model.perform(keepsOpen ? .labelMenuToggle : .labelMenuPick)
+    }
+
+    model.openLabelMenu()
+    pick(keepsOpen ? "prompt" : "work")
+    try fixture.reload()
+    if keepsOpen { model.perform(.labelMenuClose) }
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+
+    model.openLabelMenu()
+    pick("nothing")
+    if keepsOpen {
+      pick("work")
+      #expect(model.focus == .labelMenu)
+      model.perform(.labelMenuClose)
+    }
+    #expect(model.visible.isEmpty)
+    #expect(model.selection.isEmpty)
+    #expect(model.focus == .input)
+  }
+
   @Test func actionsMenuFiltersRunsAndHandsTheCommandOn() throws {
     let fixture = try ListFixture()
     let thought = try fixture.addText("one", daysAgo: 1)

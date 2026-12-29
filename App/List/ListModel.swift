@@ -259,17 +259,27 @@ final class ListModel {
     let before = visible.map(\.fileName)
     let held = keptRows
     change()
-    let gone = filteredOut(held: held).intersection(before).intersection(selection)
-    guard !gone.isEmpty else { return }
+    moveSelection(off: filteredOut(held: held).intersection(before).intersection(selection))
+  }
+
+  private func leaveHiddenRows() {
+    guard !selection.isEmpty else { return }
+    moveSelection(off: Set(selection).subtracting(visible.map(\.fileName)))
+  }
+
+  private func moveSelection(off gone: Set<String>) {
+    guard labelMenu == nil, !gone.isEmpty else { return }
     let stillSelected = selection.filter { !gone.contains($0) }
     guard stillSelected.isEmpty, focus == .list else {
+      isDeselecting = true
       selection = stillSelected
+      isDeselecting = false
       return
     }
-    let shown = Set(visible.map(\.fileName))
+    let shown = visible.map(\.fileName)
     let next =
-      Self.neighbor(of: gone, in: before, where: shown.contains)
-      ?? before.first(where: shown.contains)
+      Self.neighbor(of: gone, in: entries.map(\.fileName), where: Set(shown).contains)
+      ?? shown.first
     selection = next.map { [$0] } ?? []
     if next == nil {
       keepsFeedback = true
@@ -605,6 +615,7 @@ final class ListModel {
       focus = .input
     case .stepLabel(let delta):
       strip.step(delta)
+      leaveHiddenRows()
       return
     case .backToAll:
       pick(nil, .click)
@@ -990,6 +1001,7 @@ final class ListModel {
     keepsFeedback = true
     focus = labelMenuReturn == .edit && editing == nil ? .list : labelMenuReturn
     keepsFeedback = false
+    leaveHiddenRows()
   }
 
   func pickLabel(_ name: String, _ kind: LabelPick) {
@@ -1005,6 +1017,7 @@ final class ListModel {
   func showLabel(_ name: String) {
     strip.choose(name)
     dropHashtagToken()
+    leaveHiddenRows()
   }
 
   private func dropHashtagToken() {
@@ -1026,6 +1039,7 @@ final class ListModel {
       strip.addToFilter(name)
     }
     if token != nil { dropHashtagToken() }
+    leaveHiddenRows()
   }
 
   func openNameField(_ mode: LabelNameMode) {
@@ -1290,7 +1304,7 @@ final class ListModel {
   }
 
   private func pruneSelection() {
-    let names = Set(visible.map(\.fileName))
+    let names = Set((labelMenu == nil ? visible : entries).map(\.fileName))
     let kept = selection.filter { names.contains($0) }
     if kept != selection { selection = kept }
   }
