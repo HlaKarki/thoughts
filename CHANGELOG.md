@@ -4,12 +4,21 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ## Unreleased
 
+### Added
+
+- Press ⇧⌘L to filter by a label from the keyboard. Type part of its name and press Return, or press ⌘Return to pick several. It is also in the ⌘K menu.
+- Once you have 20 thoughts and the oldest is a week old, the panel may ask for a star on GitHub when it opens. It asks at most 3 times, and never again once you answer.
+
 ### Changed
 
 - Picking a label closes the label picker. To pick several, press ⌘Return or ⌘-click, which keeps it open.
+- While you filter by a label, a thought that loses that label leaves the list, and ⌘Z brings it back. It used to stay until you changed the filter.
+- Clicking a thought no longer scrolls the list.
 
 ### Fixed
 
+- The thought you reach with the arrow keys is no longer hidden under the fade at the bottom of the list. The same goes for the lists of labels.
+- Changing the filter no longer leaves a hidden thought selected.
 - The command that Settings copies for Claude Code adds Thoughts for every folder. It used to add it only for the folder you ran the command in.
 
 ## 1.6.0 (2026-12-29)
