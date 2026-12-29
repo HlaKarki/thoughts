@@ -41,13 +41,37 @@ enum PreviewImageLoader {
 }
 
 struct PreviewHost: View {
-  let list: ListModel
+  var thought: Thought?
   var layout = PreviewCardLayout.full
   var size: CGSize?
   var switchableSize: PreviewSize?
+  var onSwitch: @MainActor () -> Void = {}
   var onImage: @MainActor (URL) -> Void = { _ in }
-  @State private var image: CGImage?
-  @State private var imageURL: URL?
+
+  var body: some View {
+    Group {
+      if let thought {
+        PreviewCard(
+          thought: thought, layout: layout, switchableSize: switchableSize, onSwitch: onSwitch,
+          onImage: onImage)
+      }
+    }
+    .frame(width: size?.width, height: size?.height, alignment: .top)
+  }
+}
+
+private struct PreviewCard: View {
+  let thought: Thought
+  let layout: PreviewCardLayout
+  let switchableSize: PreviewSize?
+  let onSwitch: @MainActor () -> Void
+  let onImage: @MainActor (URL) -> Void
+  @State private var loaded: Loaded?
+
+  private struct Loaded {
+    let url: URL
+    let image: CGImage
+  }
 
   private struct Load: Equatable {
     let url: URL?
@@ -55,28 +79,26 @@ struct PreviewHost: View {
   }
 
   var body: some View {
-    Group {
-      if let thought = list.previewThought {
-        PreviewView(
-          thought: thought, image: image, layout: layout, switchableSize: switchableSize,
-          onSwitch: { list.perform(.togglePreviewSize) }
-        )
-        .task(id: Load(url: thought.imageFileURL, maxPixel: layout.maxPixel)) {
-          await load(thought.imageFileURL)
-        }
-      }
+    PreviewView(
+      thought: thought, image: image, layout: layout, switchableSize: switchableSize,
+      onSwitch: onSwitch
+    )
+    .task(id: Load(url: thought.imageFileURL, maxPixel: layout.maxPixel)) {
+      await load(thought.imageFileURL)
     }
-    .frame(width: size?.width, height: size?.height, alignment: .top)
+  }
+
+  private var image: CGImage? {
+    loaded?.url == thought.imageFileURL ? loaded?.image : nil
   }
 
   private func load(_ url: URL?) async {
-    if url != imageURL { image = nil }
-    imageURL = url
+    if url != loaded?.url { loaded = nil }
     guard let url else { return }
-    let loaded = await PreviewImageLoader.load(url, maxPixel: layout.maxPixel)
+    let image = await PreviewImageLoader.load(url, maxPixel: layout.maxPixel)
     guard !Task.isCancelled else { return }
-    image = loaded
-    if loaded != nil { onImage(url) }
+    loaded = image.map { Loaded(url: url, image: $0) }
+    if image != nil { onImage(url) }
   }
 }
 

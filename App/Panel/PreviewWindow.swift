@@ -47,6 +47,8 @@ final class PreviewWindowController {
   private var transition = 0
   private var measured: (url: URL, content: PreviewContent)?
   private var switches = false
+  private var switchAwaitingSize: URL?
+  private var shownSmallWhileMeasuring: URL?
 
   init(
     list: ListModel, preferences: Preferences,
@@ -58,7 +60,7 @@ final class PreviewWindowController {
       NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
   ) {
-    let hosting = PreviewHostingView(rootView: PreviewHost(list: list))
+    let hosting = PreviewHostingView(rootView: PreviewHost())
     hosting.sizingOptions = []
     self.list = list
     self.preferences = preferences
@@ -143,11 +145,12 @@ final class PreviewWindowController {
       larger.mediaHeight = max(mediaHeight, small.mediaHeight)
       return height(larger) > height(small) ? larger : nil
     case .picture(let real):
-      let mediaWidth = room.width - 2 * PreviewCardLayout.padding
+      let mediaWidth = (room.width - 2 * PreviewCardLayout.padding).rounded(.down)
       let scale = min(1, mediaWidth / real.width, mediaHeight / real.height)
       let smallScale = min(small.mediaWidth / real.width, small.mediaHeight / real.height)
       guard scale > smallScale else { return nil }
-      let picture = CGSize(width: real.width * scale, height: real.height * scale)
+      let picture = CGSize(
+        width: min(real.width * scale, mediaWidth), height: min(real.height * scale, mediaHeight))
       larger.picture = picture
       larger.width = max(small.width, picture.width.rounded(.up) + 2 * PreviewCardLayout.padding)
       larger.mediaHeight = max(small.mediaHeight, picture.height.rounded(.up))
@@ -161,11 +164,19 @@ final class PreviewWindowController {
   }
 
   func switchSize() {
-    guard list.isPreviewing, let thought = list.previewThought,
-      switches || content(of: thought) == nil
-    else { return }
+    guard list.isPreviewing, let thought = list.previewThought else { return }
+    guard content(of: thought) != nil else {
+      switchOnceMeasured(thought.imageFileURL)
+      return
+    }
+    guard switches else { return }
     preferences.previewSize = preferences.previewSize.other
     update(showing: thought)
+  }
+
+  private func switchOnceMeasured(_ url: URL?) {
+    guard url != shownSmallWhileMeasuring else { return }
+    switchAwaitingSize = switchAwaitingSize == url ? nil : url
   }
 
   func reposition() {
@@ -179,6 +190,8 @@ final class PreviewWindowController {
       return
     }
     transition += 1
+    if switchAwaitingSize != thought.imageFileURL { switchAwaitingSize = nil }
+    if shownSmallWhileMeasuring != thought.imageFileURL { shownSmallWhileMeasuring = nil }
     let known = content(of: thought)
     if known != nil || preferences.previewSize == .small {
       place(thought, as: known ?? .unreadable, animated: animated)
@@ -199,13 +212,18 @@ final class PreviewWindowController {
       guard transition == current, let thought = list.previewThought else { return }
       let content = real.map(PreviewContent.picture) ?? .unreadable
       measured = (url, content)
+      shownSmallWhileMeasuring = nil
       place(thought, as: content)
+      guard switchAwaitingSize == url else { return }
+      switchAwaitingSize = nil
+      switchSize()
     }
     guard preferences.previewSize == .full else { return }
     Task {
       try? await Task.sleep(for: Self.measuringLimit)
       guard transition == current, measured?.url != url, let thought = list.previewThought
       else { return }
+      shownSmallWhileMeasuring = url
       place(thought, as: .unreadable)
     }
   }
@@ -223,9 +241,10 @@ final class PreviewWindowController {
     ) { Self.height(of: thought, layout: $0) }
     switches = placed.switches
     hosting.rootView = PreviewHost(
-      list: list, layout: placed.layout, size: placed.frame.size,
-      switchableSize: placed.switches ? preferences.previewSize : nil
-    ) { [weak self] in self?.loadedImage = $0 }
+      thought: thought, layout: placed.layout, size: placed.frame.size,
+      switchableSize: placed.switches ? preferences.previewSize : nil,
+      onSwitch: { [list] in list.perform(.togglePreviewSize) },
+      onImage: { [weak self] in self?.loadedImage = $0 })
     let wasHidden = !panel.isVisible
     let crosses =
       !wasHidden
@@ -257,8 +276,12 @@ final class PreviewWindowController {
   func hide() {
     transition += 1
     measured = nil
+    switchAwaitingSize = nil
+    shownSmallWhileMeasuring = nil
     guard panel.isVisible else { return }
     panel.orderOut(nil)
+    hosting.rootView = PreviewHost()
+    hosting.layoutSubtreeIfNeeded()
   }
 
   private var reduceMotion: Bool { reducesMotion() }
