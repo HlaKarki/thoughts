@@ -119,7 +119,7 @@ final class ListModel {
   var selection: [String] = [] {
     didSet {
       guard selection != oldValue else { return }
-      followsCursor = !isDeselecting
+      followsCursor = !holdsScroll
       if !isRevealing { pendingReveal = [] }
       if isMenuOpen, selection.isEmpty { closeMenu() }
       if picker?.isRows == true, selection.isEmpty { closePicker() }
@@ -128,7 +128,7 @@ final class ListModel {
     }
   }
   @ObservationIgnored private(set) var followsCursor = true
-  @ObservationIgnored private var isDeselecting = false
+  @ObservationIgnored private var holdsScroll = false
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
@@ -271,9 +271,9 @@ final class ListModel {
     guard labelMenu == nil, !gone.isEmpty else { return }
     let stillSelected = selection.filter { !gone.contains($0) }
     guard stillSelected.isEmpty, focus == .list else {
-      isDeselecting = true
+      holdsScroll = true
       selection = stillSelected
-      isDeselecting = false
+      holdsScroll = false
       return
     }
     let shown = visible.map(\.fileName)
@@ -544,14 +544,14 @@ final class ListModel {
     focus = .list
     let names = visible.map(\.fileName)
     guard let target = names.firstIndex(of: name) else { return }
+    holdsScroll = true
+    defer { holdsScroll = false }
     if toggle {
-      guard selection.contains(name) else {
+      if selection.contains(name) {
+        selection.removeAll { $0 == name }
+      } else {
         selection.append(name)
-        return
       }
-      isDeselecting = true
-      selection.removeAll { $0 == name }
-      isDeselecting = false
       return
     }
     guard extend, let anchor = selection.first.flatMap(names.firstIndex(of:)) else {

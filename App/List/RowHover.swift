@@ -13,6 +13,10 @@ struct PointerMap<ID: Hashable> {
     frames[id] = frame
   }
 
+  func frame(of id: ID) -> CGRect? {
+    frames[id]
+  }
+
   func item(at point: CGPoint?) -> ID? {
     guard let point else { return nil }
     return frames.first { $0.value.insetBy(dx: 0, dy: -slack).contains(point) }?.key
@@ -37,6 +41,10 @@ final class RowHover {
   func place(_ name: String, at frame: CGRect?) {
     rows.place(name, at: frame)
     refresh()
+  }
+
+  func frame(of name: String) -> CGRect? {
+    rows.frame(of: name)
   }
 
   func cover(_ frame: CGRect?) {

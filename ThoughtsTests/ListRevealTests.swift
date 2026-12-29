@@ -1,0 +1,294 @@
+import AppKit
+import Testing
+
+@testable import Thoughts
+
+@MainActor
+@Suite(.serialized, .throwaway)
+struct ListRevealTests {
+  static let count = 24
+  nonisolated static let slack: CGFloat = 0.5
+
+  static func seed(_ harness: PanelHarness) throws {
+    for number in 1...count {
+      let age = Double(count + 1 - number)
+      if number % 7 == 0 {
+        try harness.fixture.addScreenshot(note: "Screenshot \(number)", daysAgo: age)
+      } else {
+        try harness.fixture.addText(
+          "Thought number \(number)", daysAgo: age,
+          tags: number % 3 == 0 || number == count ? ["work"] : [])
+      }
+    }
+    try harness.fixture.reload()
+  }
+
+  static func selected(_ harness: PanelHarness) throws -> (name: String, frame: CGRect) {
+    let name = try #require(harness.list.selection.last)
+    return (name, try #require(harness.list.hover.frame(of: name)))
+  }
+
+  static func arrowThenDraw(
+    _ key: PanelHarness.Key, _ flags: NSEvent.ModifierFlags = [], in harness: PanelHarness
+  ) async {
+    await harness.press(key, flags)
+    await drawAFrame(harness)
+  }
+
+  static func drawAFrame(_ harness: PanelHarness) async {
+    let shown = harness.hosting.appearance?.name
+    harness.hosting.appearance = NSAppearance(named: shown == .aqua ? .darkAqua : .aqua)
+    await harness.settle("after a redraw")
+  }
+
+  static func expectReadable(_ harness: PanelHarness, _ step: String) throws {
+    let list = try #require(harness.listScroller)
+    let row = try selected(harness)
+    let names = harness.list.visible.map(\.fileName)
+    let fade = row.name == names.last ? 0 : ThoughtListView.fadeHeight
+    let limit = list.contentSize.height - fade
+    let index = try #require(names.firstIndex(of: row.name))
+    #expect(row.frame.minY >= -slack, "row \(index) starts at \(row.frame.minY) \(step)")
+    #expect(
+      row.frame.maxY <= limit + slack, "row \(index) ends at \(row.frame.maxY) of \(limit) \(step)")
+    if row.name == names.first {
+      #expect(abs(list.documentVisibleRect.minY) < 1, "\(list.documentVisibleRect.minY) \(step)")
+    }
+    if row.name == names.last {
+      #expect(harness.isScrolledToBottom(list), "\(harness.scrollReport(list)) \(step)")
+    }
+  }
+
+  static func expectStill(_ harness: PanelHarness, at offset: CGFloat, _ step: String) async throws
+  {
+    try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.2))
+    await harness.settle(step)
+    let list = try #require(harness.listScroller)
+    #expect(list.documentVisibleRect.minY == offset, "the list moved \(step)")
+  }
+
+  static func shade(of row: CGRect, below top: CGFloat, harness: PanelHarness, name: String)
+    throws -> Double
+  {
+    let list = try #require(harness.listScroller)
+    let origin = list.convert(list.bounds, to: harness.hosting).origin
+    let image = try HoverPanelTests.flatRender(harness, name, appearance: .aqua)
+    let scale = CGFloat(SnapshotRenderer.scale)
+    let color = try #require(
+      image.colorAt(
+        x: Int((origin.x + row.midX) * scale), y: Int((origin.y + row.minY + top) * scale))?
+        .usingColorSpace(.deviceRGB))
+    return HoverPanelTests.luminance(
+      [color.redComponent, color.greenComponent, color.blueComponent])
+  }
+
+  @Test func comingBackDownToTheLastRowRestsWhereThePanelOpensWithNothingFaded() async throws {
+    try await PanelHarness.run { harness in
+      try Self.seed(harness)
+      try await harness.show()
+      let last = try #require(harness.list.visible.last?.fileName)
+      let rest = try #require(harness.list.hover.frame(of: last))
+      await harness.press(.up)
+      for _ in 1...12 { await harness.press(.up) }
+      for _ in 1...12 { await harness.press(.down) }
+      let row = try Self.selected(harness)
+      #expect(row.name == last)
+      #expect(row.frame == rest, "the last row moved from \(rest) to \(row.frame)")
+      try Self.expectReadable(harness, "after coming back down")
+      let top = try Self.shade(
+        of: row.frame, below: 3, harness: harness, name: "reveal-last-row")
+      let bottom = try Self.shade(
+        of: row.frame, below: row.frame.height - 3, harness: harness, name: "reveal-last-row")
+      #expect(abs(top - bottom) < 2.0 / 255, "the selection is \(top) on top and \(bottom) below")
+    }
+  }
+
+  @Test func everyRowTheArrowsReachIsReadable() async throws {
+    try await PanelHarness.run { harness in
+      try Self.seed(harness)
+      try await harness.show()
+      await Self.arrowThenDraw(.up, in: harness)
+      for step in 1..<Self.count {
+        await Self.arrowThenDraw(.up, in: harness)
+        try Self.expectReadable(harness, "after \(step) presses up")
+      }
+      for step in 1..<Self.count {
+        await Self.arrowThenDraw(.down, in: harness)
+        try Self.expectReadable(harness, "after \(step) presses down")
+      }
+      for step in 1...10 {
+        await Self.arrowThenDraw(.up, .shift, in: harness)
+        try Self.expectReadable(harness, "after \(step) extensions up")
+      }
+      for step in 1...6 {
+        await Self.arrowThenDraw(.down, .shift, in: harness)
+        try Self.expectReadable(harness, "after \(step) extensions down")
+      }
+    }
+  }
+
+  @Test func aRowTallerThanTheListShowsItsTopAndStaysThere() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...6 {
+        try harness.fixture.addText("older \(number)", daysAgo: Double(20 - number))
+      }
+      let note = Array(repeating: "A long note under a screenshot", count: 4).joined(
+        separator: "\n")
+      let tall = try harness.fixture.addScreenshot(
+        note: note, daysAgo: 8, pixels: (328, 208)
+      ).file.lastPathComponent
+      for number in 1...6 {
+        try harness.fixture.addText("newer \(number)", daysAgo: Double(7 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      harness.panel.setContentSize(NSSize(width: PanelController.width, height: 320))
+      await harness.settle("after shrinking the panel")
+      let list = try #require(harness.listScroller)
+      await harness.press(.up)
+      for _ in 1...7 { await harness.press(.up) }
+      let above = try Self.selected(harness)
+      #expect(above.name != tall)
+      await harness.press(.down)
+      let row = try Self.selected(harness)
+      #expect(row.name == tall)
+      #expect(row.frame.height > list.contentSize.height - ThoughtListView.fadeHeight)
+      #expect(abs(row.frame.minY) <= 4 + Self.slack, "the tall row starts at \(row.frame.minY)")
+      await harness.settle("after reaching the tall row")
+      #expect(try Self.selected(harness).frame == row.frame)
+    }
+  }
+
+  @Test func theHighlightedRowOfALongPopupIsClearOfItsFades() async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two"])
+      for number in 1...20 { harness.list.strip.add("label-\(number)") }
+      try await harness.show()
+      await harness.press(.up)
+      harness.list.perform(.openLabels)
+      await harness.settle("after opening the picker")
+      let picker = try #require(harness.list.picker)
+      let height = CGFloat(PopupMetrics.maxRows) * PopupMetrics.rowHeight
+      let scroller = try #require(
+        PanelHarness.views(of: NSScrollView.self, in: harness.hosting).first {
+          $0.frame.height == height
+        })
+      let count = picker.items.count
+      @MainActor func expectClear(_ step: String) {
+        let offset = scroller.documentVisibleRect.minY
+        let highlight = picker.highlight
+        let top = CGFloat(highlight) * PopupMetrics.rowHeight - offset
+        let above = highlight == 0 ? 0 : PopupMetrics.fade
+        let below = highlight == count - 1 ? 0 : PopupMetrics.fade
+        #expect(top >= above - Self.slack, "row \(highlight) starts at \(top) \(step)")
+        #expect(
+          top + PopupMetrics.rowHeight <= height - below + Self.slack,
+          "row \(highlight) ends at \(top + PopupMetrics.rowHeight) \(step)")
+      }
+      for step in 1..<count {
+        await harness.press(.down)
+        expectClear("after \(step) presses down")
+      }
+      for step in 1..<count {
+        await harness.press(.up)
+        expectClear("after \(step) presses up")
+      }
+      #expect(picker.highlight == 0)
+      #expect(scroller.documentVisibleRect.minY == 0)
+    }
+  }
+
+  @Test func aClickSelectsAndNeverScrollsButTheNextArrowStillReveals() async throws {
+    try await PanelHarness.run { harness in
+      try Self.seed(harness)
+      try await harness.show()
+      await Self.arrowThenDraw(.up, in: harness)
+      for _ in 1...12 { await Self.arrowThenDraw(.up, in: harness) }
+      let list = try #require(harness.listScroller)
+      let room = list.contentSize.height - ThoughtListView.fadeHeight
+      let half = try #require(
+        harness.list.visible.map(\.fileName).first {
+          guard let frame = harness.list.hover.frame(of: $0) else { return false }
+          return frame.maxY > room && frame.minY < list.contentSize.height - 8
+        })
+      let offset = list.documentVisibleRect.minY
+      harness.list.select(half, extend: false)
+      try await Self.expectStill(harness, at: offset, "after a click")
+      #expect(harness.list.selection == [half])
+      harness.list.select(half, extend: false, toggle: true)
+      harness.list.select(half, extend: false, toggle: true)
+      try await Self.expectStill(harness, at: offset, "after a command click")
+      let index = try #require(harness.list.visible.firstIndex { $0.fileName == half })
+      harness.list.selection = [harness.list.visible[index - 3].fileName]
+      await harness.settle("after moving the anchor")
+      harness.list.select(half, extend: true)
+      try await Self.expectStill(harness, at: offset, "after a shift click")
+      await Self.arrowThenDraw(.down, in: harness)
+      try Self.expectReadable(harness, "after an arrow that follows a click")
+    }
+  }
+
+  @Test func theRowBeingEditedIsClearOfTheFadeAsSoonAsItGrows() async throws {
+    try await PanelHarness.run { harness in
+      let long = (1...9).map { "line \($0) of a long thought" }.joined(separator: "\n")
+      for number in 1...20 {
+        try harness.fixture.addText(
+          number == 12 ? long : "Thought number \(number)", daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      await Self.arrowThenDraw(.up, in: harness)
+      for _ in 1...19 { await Self.arrowThenDraw(.up, in: harness) }
+      for _ in 1...11 { await Self.arrowThenDraw(.down, in: harness) }
+      let folded = try Self.selected(harness)
+      #expect(folded.name == harness.list.visible[11].fileName)
+      let list = try #require(harness.listScroller)
+      let room = list.contentSize.height - ThoughtListView.fadeHeight
+      #expect(abs(folded.frame.maxY - room) < 1, "the row ends at \(folded.frame.maxY) of \(room)")
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      let grown = try Self.selected(harness)
+      #expect(harness.list.editing?.name == grown.name)
+      #expect(grown.frame.height > folded.frame.height + 40)
+      try Self.expectReadable(harness, "after the edit began")
+    }
+  }
+
+  @Test func theSelectionStaysReadableWhenRowsLeaveOrComeBack() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...90 {
+        try harness.fixture.addText(
+          "Thought number \(number)", daysAgo: Double(91 - number),
+          tags: number % 3 == 0 ? ["work"] : [])
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      @MainActor func select(_ index: Int) async throws {
+        harness.list.selection = [harness.list.visible[index].fileName]
+        harness.list.focus = .list
+        await Self.drawAFrame(harness)
+        try Self.expectReadable(harness, "after selecting row \(index)")
+      }
+      try await select(78)
+      for _ in 1...4 { await Self.arrowThenDraw(.down, in: harness) }
+      let deleted = try Self.selected(harness).name
+      await Self.arrowThenDraw(.delete, .command, in: harness)
+      await harness.actions.pending?.value
+      await Self.drawAFrame(harness)
+      #expect(!harness.list.visible.contains { $0.fileName == deleted })
+      try Self.expectReadable(harness, "after a delete in the middle")
+      for _ in 1...9 { await Self.arrowThenDraw(.up, in: harness) }
+      harness.endEventUndoGroup()
+      await Self.arrowThenDraw(.character("z"), .command, in: harness)
+      await harness.actions.pending?.value
+      await Self.drawAFrame(harness)
+      #expect(harness.list.selection == [deleted])
+      try Self.expectReadable(harness, "after undoing the delete")
+      try await select(21)
+      for _ in 1...9 { await Self.arrowThenDraw(.down, in: harness) }
+      harness.list.perform(.stepLabel(1))
+      await Self.drawAFrame(harness)
+      #expect(harness.list.visible.count == 30)
+      try Self.expectReadable(harness, "after the row left the filter")
+    }
+  }
+}

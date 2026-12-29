@@ -178,7 +178,6 @@ struct PanelRootView: View {
     Group {
       if !list.visible.isEmpty {
         ThoughtListView(model: list)
-          .mask { listFade }
       } else if let message = list.emptyFilterMessage {
         NoMatchesView(text: message)
           .allowsHitTesting(false)
@@ -221,16 +220,6 @@ struct PanelRootView: View {
     }
     .coordinateSpace(.named(RowHover.space))
   }
-
-  private var listFade: some View {
-    VStack(spacing: 0) {
-      Color.black
-      LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-        .frame(height: Self.fadeHeight)
-    }
-  }
-
-  static let fadeHeight: CGFloat = 24
 
   private var composer: some View {
     InputView(list: list, input: input, boxHeight: $inputBoxHeight)

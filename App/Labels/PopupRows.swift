@@ -34,8 +34,19 @@ struct PopupRows<Content: View>: View {
         offset = value
       }
       .mask { fadeMask }
-      .onChange(of: highlight) { _, row in proxy.scrollTo(row) }
-      .onAppear { proxy.scrollTo(highlight) }
+      .onChange(of: highlight) { _, row in reveal(row, using: proxy) }
+      .onAppear { reveal(highlight, using: proxy) }
+    }
+  }
+
+  private func reveal(_ row: Int, using proxy: ScrollViewProxy) {
+    let frame = CGRect(
+      x: 0, y: CGFloat(row) * PopupMetrics.rowHeight - offset, width: 0,
+      height: PopupMetrics.rowHeight)
+    if let anchor = UnitPoint.revealing(
+      frame, in: listHeight, clearingTop: PopupMetrics.fade, bottom: PopupMetrics.fade)
+    {
+      proxy.scrollTo(row, anchor: anchor)
     }
   }
 
