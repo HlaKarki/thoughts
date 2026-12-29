@@ -25,18 +25,10 @@ enum ThumbnailLoader {
 
   static func decode(_ url: URL) -> CGImage? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-      var width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
-      var height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
-      width > 0, height > 0
+      let size = ImagePixels(of: source)?.size
     else { return nil }
-    if let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue,
-      (5...8).contains(orientation)
-    {
-      swap(&width, &height)
-    }
-    let fit = min(maxSize.width / width, maxSize.height / height, 1)
-    let pixels = (max(width, height) * fit * pixelScale).rounded(.up)
+    let fit = min(maxSize.width / size.width, maxSize.height / size.height, 1)
+    let pixels = (max(size.width, size.height) * fit * pixelScale).rounded(.up)
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,

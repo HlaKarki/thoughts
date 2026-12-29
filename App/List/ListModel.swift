@@ -560,6 +560,8 @@ final class ListModel {
             : String(localized: "Select one thought to preview"))
       }
       return
+    case .togglePreviewSize:
+      guard isPreviewing else { return }
     case .actionsMenu:
       isPreviewing = false
       openMenu()

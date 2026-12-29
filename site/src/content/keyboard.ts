@@ -49,6 +49,7 @@ export const keyboard: Keyboard = {
       { action: 'Mark it done or not done', keys: ['⌘Return'] },
       { action: 'Add or remove labels', keys: ['⌘L'] },
       { action: 'Preview the thought', keys: ['Space'] },
+      { action: 'Switch the preview between small and full size', keys: ['⇧Space'] },
       { action: 'Copy the thought', keys: ['⌘C'] },
       { action: 'Cut the thought', keys: ['⌘X'] },
       { action: 'Copy the file path', keys: ['⇧⌘C'] },

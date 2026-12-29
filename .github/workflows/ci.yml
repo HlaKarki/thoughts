@@ -1,15 +1,48 @@
 name: CI
 on:
   push:
+    branches-ignore: [main]
   pull_request:
+env:
+  XCODE: "26.6"
 jobs:
-  check:
+  style:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+        run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+      - name: Format check
+        run: git ls-files -z --cached --others --exclude-standard '*.swift' | xargs -0 xcrun swift-format lint --strict
+      - name: Comment check
+        run: swift run --package-path Tools/CommentCheck --only-use-versions-from-resolved-file comment-check .
+      - name: Comment checker tests
+        run: swift test --package-path Tools/CommentCheck --only-use-versions-from-resolved-file
+  core:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+      - name: Core tests
+        run: swift test --package-path Packages/ThoughtsCore --only-use-versions-from-resolved-file
+      - name: Core tests on one thread pool
+        env:
+          LIBDISPATCH_COOPERATIVE_POOL_STRICT: "1"
+        run: swift test --package-path Packages/ThoughtsCore --only-use-versions-from-resolved-file
+  app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suites: [panel, rest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
       - name: Toolchain versions
         run: |
           xcodebuild -version
@@ -20,18 +53,6 @@ jobs:
           echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - name: Comment check
-        run: swift run --package-path Tools/CommentCheck --only-use-versions-from-resolved-file comment-check .
-      - name: Format check
-        run: git ls-files -z --cached --others --exclude-standard '*.swift' | xargs -0 xcrun swift-format lint --strict
-      - name: Core tests
-        run: swift test --package-path Packages/ThoughtsCore --only-use-versions-from-resolved-file
-      - name: Core tests on one thread pool
-        env:
-          LIBDISPATCH_COOPERATIVE_POOL_STRICT: "1"
-        run: swift test --package-path Packages/ThoughtsCore --only-use-versions-from-resolved-file
-      - name: Comment checker tests
-        run: swift test --package-path Tools/CommentCheck --only-use-versions-from-resolved-file
       - name: App build
         run: |
           xcodegen generate
@@ -41,7 +62,23 @@ jobs:
       - name: App tests
         env:
           TEST_RUNNER_LIBDISPATCH_COOPERATIVE_POOL_STRICT: "1"
-        run: xcodebuild test -project Thoughts.xcodeproj -scheme Thoughts -configuration Debug -destination 'platform=macOS' -onlyUsePackageVersionsFromResolvedFile
+          PANEL_SUITES: PanelReportTests StandardKeysTests LiveEdgeTests HoverPanelTests PanelDragTests CrossDisplayTests PanelHarnessTests
+          FILTER: ${{ matrix.suites == 'panel' && '-only-testing' || '-skip-testing' }}
+        run: |
+          filters=()
+          for suite in $PANEL_SUITES; do filters+=("$FILTER:ThoughtsTests/$suite"); done
+          xcodebuild test -project Thoughts.xcodeproj -scheme Thoughts -configuration Debug -destination 'platform=macOS' -onlyUsePackageVersionsFromResolvedFile "${filters[@]}"
+  check:
+    needs: [style, core, app]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every macOS job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "style, core, app: $RESULTS"
+          [ "$RESULTS" = "success success success" ]
   site:
     runs-on: ubuntu-24.04
     defaults:

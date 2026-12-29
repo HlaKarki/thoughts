@@ -6,7 +6,7 @@ import ThoughtsCore
 @testable import Thoughts
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .throwaway)
 struct PreviewPlacementTests {
   static let menuBar: CGFloat = 37
 
@@ -27,7 +27,8 @@ struct PreviewPlacementTests {
     screens: [(frame: CGRect, visible: CGRect)]
   ) async throws -> PreviewWindowController {
     let preview = PreviewWindowController(
-      list: fixture.model, anchor: { (anchor, edge) }, screens: { screens })
+      list: fixture.model, preferences: Preferences(defaults: try Throwaway.defaults()),
+      anchor: { (anchor, edge) }, screens: { screens })
     fixture.model.onPreviewChange = { preview.update(showing: $0) }
     fixture.model.select(thought.file.lastPathComponent, extend: false)
     fixture.model.perform(.preview)
@@ -180,7 +181,8 @@ struct PreviewPlacementTests {
     let screen = Self.offscreen(CGSize(width: 1728, height: 1117))
     let anchor = PanelController.frame(in: screen.visible, edge: .right)
     let preview = PreviewWindowController(
-      list: fixture.model, anchor: { (anchor, .right) }, screens: { [screen] },
+      list: fixture.model, preferences: Preferences(defaults: try Throwaway.defaults()),
+      anchor: { (anchor, .right) }, screens: { [screen] },
       reducesMotion: { reducesMotion })
     fixture.model.onPreviewChange = { preview.update(showing: $0) }
     fixture.model.select(shot.file.lastPathComponent, extend: false)
@@ -203,7 +205,7 @@ struct PreviewPlacementTests {
     let screen = Self.offscreen(CGSize(width: 1728, height: 1117))
     var edge = PanelEdge.right
     let preview = PreviewWindowController(
-      list: fixture.model,
+      list: fixture.model, preferences: Preferences(defaults: try Throwaway.defaults()),
       anchor: { (PanelController.frame(in: screen.visible, edge: edge), edge) },
       screens: { [screen] }, reducesMotion: { false })
     fixture.model.onPreviewChange = { preview.update(showing: $0) }

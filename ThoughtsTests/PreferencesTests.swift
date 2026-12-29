@@ -20,4 +20,13 @@ struct PreferencesTests {
     preferences.showsMenuBarIcon = true
     #expect(Preferences(defaults: defaults).showsMenuBarIcon)
   }
+
+  @Test func thePreviewSizeIsSmallUntilTheUserPicksFullAndThenStays() throws {
+    let defaults = try Self.defaults()
+    #expect(Preferences(defaults: defaults).previewSize == .small)
+    Preferences(defaults: defaults).previewSize = .full
+    #expect(Preferences(defaults: defaults).previewSize == .full)
+    defaults.set("enormous", forKey: "previewSize")
+    #expect(Preferences(defaults: defaults).previewSize == .small)
+  }
 }

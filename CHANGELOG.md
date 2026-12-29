@@ -2,6 +2,12 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## 1.6.0 (2026-12-29)
+
+### Added
+
+- The preview you open with Space has two sizes. Press ⇧Space or click the picture or text to switch between the small size and the full size, which shows a screenshot at its real size or as large as fits beside the panel. Long text gets a taller preview. Thoughts remembers the size you picked.
+
 ## 1.5.0 (2026-12-26)
 
 ### Added

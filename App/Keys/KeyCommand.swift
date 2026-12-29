@@ -42,6 +42,7 @@ enum KeyCommand: Equatable {
   case cut
   case copyPath
   case preview
+  case togglePreviewSize
   case openSource
   case showInFinder
   case delete
