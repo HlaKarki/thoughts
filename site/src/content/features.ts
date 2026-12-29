@@ -68,7 +68,6 @@ type Features = {
     readonly label: string
     readonly keys: readonly [string, string]
     readonly checkKey: string
-    readonly doneKey: string
     readonly all: string
     readonly strip: ReadonlyArray<string>
     readonly field: string
@@ -207,7 +206,6 @@ export const features: Features = {
       label: `⌘L opens the label menu while a new thought is typed, and ${labels.lisbon} gets a tick, so the thought saves with that label.`,
       keys: ['⌘', 'L'],
       checkKey: '↵',
-      doneKey: 'esc',
       all: labels.all,
       strip: labelStrip,
       field: 'Find or make a label',

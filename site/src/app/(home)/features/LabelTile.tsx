@@ -18,43 +18,43 @@ const tile = features.label.tile
 const typing = stylex.keyframes({
   '0%, 5.714%': { [sequence.typed]: 0, animationTimingFunction: motion.steady },
   '20%': { [sequence.typed]: 26, animationTimingFunction: motion.atOnce },
-  '72.286%, 100%': { [sequence.typed]: 0 },
+  '62.286%, 100%': { [sequence.typed]: 0 },
 })
 
 const pickerShown = stylex.keyframes({
   '0%, 26.857%': { opacity: 0, animationTimingFunction: motion.easeOut },
   '29%': { opacity: 1, animationTimingFunction: motion.atOnce },
-  '62.286%': { opacity: 1, animationTimingFunction: motion.easeOut },
-  '64.429%, 100%': { opacity: 0 },
+  '49.714%': { opacity: 1, animationTimingFunction: motion.easeOut },
+  '51.857%, 100%': { opacity: 0 },
 })
 
 const composerFocus = stylex.keyframes({
   '0%': { opacity: 1, animationTimingFunction: motion.atOnce },
   '26.857%': { opacity: 0, animationTimingFunction: motion.atOnce },
-  '62.286%, 100%': { opacity: 1 },
+  '49.714%, 100%': { opacity: 1 },
 })
 
 const ticked = stylex.keyframes({
   '0%': { opacity: 0, animationTimingFunction: motion.atOnce },
   '48%': { opacity: 1, animationTimingFunction: motion.atOnce },
-  '64.429%, 100%': { opacity: 0 },
+  '51.857%, 100%': { opacity: 0 },
 })
 
 const picked = stylex.keyframes({
   '0%': { gridTemplateRows: '0fr', opacity: 0, animationTimingFunction: motion.atOnce },
   '48%': { gridTemplateRows: '1fr', opacity: 1, animationTimingFunction: motion.atOnce },
-  '72.286%, 100%': { gridTemplateRows: '0fr', opacity: 0 },
+  '62.286%, 100%': { gridTemplateRows: '0fr', opacity: 0 },
 })
 
 const tagButtonShown = stylex.keyframes({
   '0%': { opacity: 1, animationTimingFunction: motion.atOnce },
   '48%': { opacity: 0, animationTimingFunction: motion.atOnce },
-  '72.286%, 100%': { opacity: 1 },
+  '62.286%, 100%': { opacity: 1 },
 })
 
 const savedShown = stylex.keyframes({
   '0%': { gridTemplateRows: '0fr', opacity: 0, marginTop: -2, animationTimingFunction: motion.atOnce },
-  '72.286%': { gridTemplateRows: '1fr', opacity: 1, marginTop: 0, animationTimingFunction: motion.atOnce },
+  '62.286%': { gridTemplateRows: '1fr', opacity: 1, marginTop: 0, animationTimingFunction: motion.atOnce },
   '95.714%, 100%': { gridTemplateRows: '0fr', opacity: 0, marginTop: -2 },
 })
 
@@ -91,13 +91,7 @@ const pressL = stylex.keyframes({
 const pressReturn = stylex.keyframes({
   '0%, 47.143%': { borderColor: color.keyBorder, translate: '0 0', animationTimingFunction: motion.easeInOut },
   '48%, 48.857%': { borderColor: color.accent, translate: '0 1px', animationTimingFunction: motion.easeInOut },
-  '50%, 71.429%': { borderColor: color.keyBorder, translate: '0 0', animationTimingFunction: motion.easeInOut },
-  '72.286%, 73.143%': { borderColor: color.accent, translate: '0 1px', animationTimingFunction: motion.easeInOut },
-  '74.286%, 100%': { borderColor: color.keyBorder, translate: '0 0' },
-})
-
-const pressEscape = stylex.keyframes({
-  '0%, 61.429%': { borderColor: color.keyBorder, translate: '0 0', animationTimingFunction: motion.easeInOut },
+  '50%, 61.429%': { borderColor: color.keyBorder, translate: '0 0', animationTimingFunction: motion.easeInOut },
   '62.286%, 63.143%': { borderColor: color.accent, translate: '0 1px', animationTimingFunction: motion.easeInOut },
   '64.286%, 100%': { borderColor: color.keyBorder, translate: '0 0' },
 })
@@ -163,7 +157,6 @@ export function LabelTile() {
           </div>
           <div {...stylex.props(styles.keyGroup, styles.pickerGroup, run, styles.pickerKeys)}>
             <Key xstyle={[run, styles.pressingReturn]}>{tile.checkKey}</Key>
-            <Key xstyle={[styles.wideKey, run, styles.pressingEscape]}>{tile.doneKey}</Key>
           </div>
         </div>
       </div>
@@ -234,10 +227,6 @@ const styles = stylex.create({
   pickerKeys: {
     animationName: { default: null, [media.motion]: pickerKeysShown },
   },
-  wideKey: {
-    width: 40,
-    fontSize: size.s12,
-  },
   pressed: {
     borderColor: color.accent,
     translate: '0 1px',
@@ -250,9 +239,6 @@ const styles = stylex.create({
   },
   pressingReturn: {
     animationName: { default: null, [media.motion]: pressReturn },
-  },
-  pressingEscape: {
-    animationName: { default: null, [media.motion]: pressEscape },
   },
   panel: {
     top: { default: 64, [media.wide]: 24 },
