@@ -132,7 +132,7 @@ final class ListModel {
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
-  private var writing: [String: Int] = [:]
+  private var writing: [UUID: [String]] = [:]
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
   var isLabelMenuOpen: Bool { labelMenu != nil }
@@ -193,6 +193,7 @@ final class ListModel {
     strip.onFailure = { [weak self] in self?.tell($0) }
     strip.onOp = { [weak self] in self?.retagPending(for: $0) }
     strip.onNamesChange = { [weak self] in self?.namesDidChange() }
+    strip.onFilterChange = { [weak self] in self?.writing = [:] }
   }
 
   var editText: String {
@@ -200,8 +201,11 @@ final class ListModel {
     set { editing?.text = newValue }
   }
 
-  var visible: [ThoughtEntry] {
-    let kept = keptRows
+  var visible: [ThoughtEntry] { rows(keeping: keptRows) }
+
+  var shownByFilter: [ThoughtEntry] { rows(keeping: writtenRows) }
+
+  private func rows(keeping kept: Set<String>) -> [ThoughtEntry] {
     var shown: [ThoughtEntry]
     if matches != nil {
       shown = entries.filter { passesSearch($0, keeping: kept) }
@@ -215,8 +219,10 @@ final class ListModel {
     return shown.filter { !pendingRemoval.contains($0.fileName) }
   }
 
+  private var writtenRows: Set<String> { Set(writing.values.joined()) }
+
   private var keptRows: Set<String> {
-    var names = Set(writing.keys)
+    var names = writtenRows
     if let editing { names.insert(editing.name) }
     if case .rows(let rows) = picker?.target {
       names.formUnion(rows.map { $0.file.lastPathComponent })
@@ -289,17 +295,14 @@ final class ListModel {
     }
   }
 
-  func holdRows(_ names: [String]) {
-    for name in names { writing[name, default: 0] += 1 }
+  func holdRows(_ names: [String]) -> UUID {
+    let hold = UUID()
+    writing[hold] = names
+    return hold
   }
 
-  func releaseRows(_ names: [String]) {
-    movingSelectionOffFilteredRows {
-      for name in names {
-        guard let count = writing[name] else { continue }
-        writing[name] = count > 1 ? count - 1 : nil
-      }
-    }
+  func releaseRows(_ hold: UUID) {
+    movingSelectionOffFilteredRows { writing[hold] = nil }
   }
 
   func isDone(_ thought: Thought) -> Bool {

@@ -30,18 +30,19 @@ final class LabelStripModel {
   private(set) var selected: [String] = [] {
     didSet {
       guard selected != oldValue else { return }
-      justSaved = [:]
+      filterDidChange()
       onSelectionChange()
     }
   }
   var hashPrefix: String? {
-    didSet { if hashPrefix != oldValue { justSaved = [:] } }
+    didSet { if hashPrefix != oldValue { filterDidChange() } }
   }
   private var justSaved: [String: Set<String>] = [:]
 
   @ObservationIgnored private let store: LabelStripStore?
   @ObservationIgnored var onFailure: (String) -> Void
   @ObservationIgnored var onSelectionChange: () -> Void = {}
+  @ObservationIgnored var onFilterChange: () -> Void = {}
   @ObservationIgnored var onNamesChange: () -> Void = {}
   @ObservationIgnored var onOp: (StripOp) -> Void = { _ in }
   @ObservationIgnored private var hasLoaded = false
@@ -236,6 +237,11 @@ final class LabelStripModel {
   func nudge(_ name: String, by delta: Int) {
     guard hashPrefix == nil, let from = names.firstIndex(of: name) else { return }
     move(name, to: from + delta)
+  }
+
+  private func filterDidChange() {
+    justSaved = [:]
+    onFilterChange()
   }
 
   func admits(_ thought: Thought, name: String) -> Bool {

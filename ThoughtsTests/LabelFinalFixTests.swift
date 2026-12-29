@@ -113,6 +113,32 @@ struct LabelFinalFixTests {
     #expect(rig.fixture.model.feedback?.text == "Nothing here is marked done")
   }
 
+  enum Hold: CaseIterable {
+    case labelRename, relabel, edit
+  }
+
+  @Test(arguments: Hold.allCases)
+  func clearDoneLeavesARowThatOnlyAHoldKeptOutsideTheFilterJustPicked(_ hold: Hold) async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let model = rig.fixture.model
+    let outside = try rig.fixture.addText("outside", daysAgo: 3, done: true, tags: ["agent"])
+    let inside = try rig.fixture.addText("inside", daysAgo: 2, done: true, tags: ["work"])
+    try rig.fixture.reload()
+    switch hold {
+    case .labelRename:
+      rig.actions.relabel(.rename(from: "agent", to: "bots"))
+    case .relabel:
+      rig.actions.relabel(.set(rows: [outside], add: ["urgent"], remove: []))
+    case .edit:
+      EditInPlaceTests.begin(rig, outside)
+    }
+    model.pick("work", .click)
+    rig.actions.perform(.clearDone)
+    await rig.actions.pending?.value
+    #expect(try rig.fixture.store.entry(at: inside.file).isCleared)
+    #expect(try !rig.fixture.store.entry(at: outside.file).isCleared)
+  }
+
   @Test func theMenuOpensWithOnlyLabelItemsWhenNothingIsSelected() throws {
     let fixture = try ListFixture()
     fixture.model.strip.add("agent")

@@ -229,7 +229,7 @@ final class ThoughtActions {
     }
     let ids: Set<ThoughtID>? =
       list.strip.isFiltering || list.isSearching
-      ? Set(list.visible.compactMap { $0.thought?.id }) : nil
+      ? Set(list.shownByFilter.compactMap { $0.thought?.id }) : nil
     let label =
       list.strip.hashPrefix == nil && list.strip.selected.count == 1 ? list.strip.selected[0] : nil
     run(
@@ -317,8 +317,8 @@ final class ThoughtActions {
     if suppressing { list.strip.suppress(label) }
     let oldIndex = list.strip.names.firstIndex { LabelRules.key($0) == LabelRules.key(label) }
     let oldName = oldIndex.map { list.strip.names[$0] } ?? label
-    list.holdRows(shown)
     let inverse = list.strip.apply(edit)
+    let hold = list.holdRows(shown)
     run(
       { store in
         var amendments: [Amendment] = []
@@ -357,7 +357,7 @@ final class ThoughtActions {
       rollback: { [list] _ in
         if suppressing { list.strip.release(label) }
         if let inverse { list.strip.perform(inverse) }
-        list.releaseRows(shown)
+        list.releaseRows(hold)
       },
       finish: { [self] result in
         if suppressing { list.strip.release(label) }
@@ -366,7 +366,7 @@ final class ThoughtActions {
             .insert(oldName, at: oldIndex ?? list.strip.names.count, selected: false))
         }
         list.replace(result.applied)
-        list.releaseRows(shown)
+        list.releaseRows(hold)
         if let inverse { record(.folder(result.reversals, restoring: inverse)) }
         folderChip(edit, applied: result.applied.count, skipped: result.skipped)
       })
@@ -443,7 +443,7 @@ final class ThoughtActions {
     list.strip.apply(edit)
     let ids = unique.map(\.id)
     let names = unique.map { $0.file.lastPathComponent }
-    list.holdRows(names)
+    let hold = list.holdRows(names)
     var held: [ThoughtID: [String]] = [:]
     for (row, shown) in zip(unique, list.displayedTags(for: unique)) {
       held[row.id] = LabelPickerModel.retagged(shown, add: add, remove: remove)
@@ -480,12 +480,12 @@ final class ThoughtActions {
       store: store,
       rollback: { [list] _ in
         list.releaseTags(ids)
-        list.releaseRows(names)
+        list.releaseRows(hold)
       },
       finish: { [self] result in
         list.replace(result.applied)
         list.releaseTags(ids)
-        list.releaseRows(names)
+        list.releaseRows(hold)
         if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
         if result.skipped > 0 {
           list.tell(Self.skipLine(result.skipped))
