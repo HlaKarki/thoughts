@@ -12,6 +12,57 @@ struct EditInPlaceTests {
     rig.fixture.model.perform(.edit)
   }
 
+  enum Departure: Sendable {
+    case labelTakenOffInTheEdit, relabeledOutsideAndUnchanged, none
+  }
+
+  struct Click: Sendable {
+    let departure: Departure
+    let row: Int
+    var extend = false
+    var toggle = false
+    let expected: [Int]
+  }
+
+  nonisolated static let clicks =
+    [Departure.labelTakenOffInTheEdit, .relabeledOutsideAndUnchanged]
+    .flatMap { departure in
+      [
+        Click(departure: departure, row: 3, extend: true, expected: [3]),
+        Click(departure: departure, row: 3, toggle: true, expected: [3]),
+        Click(departure: departure, row: 1, toggle: true, expected: [1]),
+      ]
+    } + [Click(departure: .none, row: 3, extend: true, expected: [2, 3])]
+
+  @Test(arguments: clicks)
+  func aClickThatEndsAnEditActsOnWhatThePersonHadSelected(_ click: Click) async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let model = rig.fixture.model
+    model.onCommand = { rig.actions.perform($0) }
+    let rows = try ["a", "b", "c", "d"].enumerated().map { offset, text in
+      try rig.fixture.addText(text, daysAgo: Double(4 - offset), tags: ["prompt"])
+    }
+    try rig.fixture.reload()
+    model.strip.select("prompt")
+    let names = rows.map { $0.file.lastPathComponent }
+    Self.begin(rig, rows[2])
+    switch click.departure {
+    case .labelTakenOffInTheEdit:
+      model.perform(.openLabels)
+      model.picker?.query = "prompt"
+      model.perform(.pickerPick)
+    case .relabeledOutsideAndUnchanged:
+      try rig.fixture.retag(rows[2], to: [])
+      try rig.fixture.deliver()
+    case .none:
+      model.editText = "c, edited"
+    }
+    model.select(names[click.row], extend: click.extend, toggle: click.toggle)
+    await rig.actions.pending?.value
+    try rig.fixture.deliver()
+    #expect(model.selection == click.expected.map { names[$0] })
+  }
+
   @Test func enterSavesTheEditWithTheVersionReadWhenEditingBegan() async throws {
     let rig = try ThoughtActionsTests.rig()
     let thought = try rig.fixture.addText("Ask the team for the staging API key", daysAgo: 1)

@@ -270,13 +270,14 @@ final class ListModel {
   private func moveSelection(off gone: Set<String>) {
     guard labelMenu == nil, !gone.isEmpty else { return }
     let stillSelected = selection.filter { !gone.contains($0) }
-    guard stillSelected.isEmpty, focus == .list else {
+    let shown = visible.map(\.fileName)
+    let aClickWillSelect = queuedSelect.map { shown.contains($0.name) } ?? false
+    guard stillSelected.isEmpty, focus == .list, !aClickWillSelect else {
       holdsScroll = true
       selection = stillSelected
       holdsScroll = false
       return
     }
-    let shown = visible.map(\.fileName)
     let next =
       Self.neighbor(of: gone, in: entries.map(\.fileName), where: Set(shown).contains)
       ?? shown.first
