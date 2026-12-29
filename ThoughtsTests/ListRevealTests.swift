@@ -253,6 +253,23 @@ struct ListRevealTests {
     }
   }
 
+  @Test func aRowFarAboveOrBelowTheViewIsReadableOnceSelected() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...90 {
+        try harness.fixture.addText(Self.lines(number % 5 + 1), daysAgo: Double(91 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for index in [10, 80, 3, 60, 0, 45] {
+        harness.list.selection = [harness.list.visible[index].fileName]
+        harness.list.focus = .list
+        await Self.drawAFrame(harness)
+        await Self.drawAFrame(harness)
+        try Self.expectReadable(harness, "after jumping to row \(index)")
+      }
+    }
+  }
+
   @Test func theSelectionStaysReadableWhenRowsLeaveOrComeBack() async throws {
     try await PanelHarness.run { harness in
       for number in 1...90 {
@@ -290,6 +307,10 @@ struct ListRevealTests {
       #expect(harness.list.visible.count == 30)
       try Self.expectReadable(harness, "after the row left the filter")
     }
+  }
+
+  static func lines(_ count: Int) -> String {
+    (1...count).map { "line \($0) of a long thought" }.joined(separator: "\n")
   }
 
   static func holdCommand(_ down: Bool, _ harness: PanelHarness) async throws {

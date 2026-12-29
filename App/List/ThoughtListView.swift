@@ -4,7 +4,7 @@ import ThoughtsCore
 struct ThoughtListView: View {
   let model: ListModel
   @State private var position = ScrollPosition()
-  @State private var waiting: RevealRequest?
+  @State private var kept = KeptRow()
 
   static let rowSpacing: CGFloat = 4
   static let fadeHeight: CGFloat = 24
@@ -13,12 +13,14 @@ struct ThoughtListView: View {
   private static let buildWait = Duration.milliseconds(50)
 
   var body: some View {
+    let shown = model.visible
+    let ends = Ends(first: shown.first?.fileName, last: shown.last?.fileName)
     GeometryReader { proxy in
       ScrollViewReader { scroller in
         ScrollView {
           LazyVStack(spacing: Self.rowSpacing) {
-            ForEach(model.visible, id: \.fileName) { entry in
-              row(for: entry, in: proxy.size.height, using: scroller)
+            ForEach(shown, id: \.fileName) { entry in
+              row(for: entry, in: proxy.size.height, ends: ends, using: scroller)
             }
           }
           .padding(.top, Self.topPadding)
@@ -41,50 +43,59 @@ struct ThoughtListView: View {
           position.scrollTo(edge: .bottom)
         }
         .onChange(of: model.selection.last) {
-          guard model.followsCursor, let name = model.selection.last else { return }
-          reveal(name, in: proxy.size.height, using: scroller)
+          guard let name = model.selection.last else { return kept.forget() }
+          if model.followsCursor {
+            bring(name, within: proxy.size.height, ends: ends, using: scroller)
+          }
         }
         .onChange(of: model.editing?.name) {
-          guard let name = model.editing?.name else { return }
-          reveal(name, in: proxy.size.height, using: scroller)
+          if let name = model.editing?.name {
+            bring(name, within: proxy.size.height, ends: ends, using: scroller)
+          }
         }
       }
     }
   }
 
-  private func reveal(_ name: String, in height: CGFloat, using scroller: ScrollViewProxy) {
-    let request = RevealRequest(name: name, serial: (waiting?.serial ?? 0) + 1)
-    waiting = request
-    scroller.scrollTo(name, anchor: nil)
+  private func bring(
+    _ name: String, within height: CGFloat, ends: Ends, using scroller: ScrollViewProxy
+  ) {
+    if !shows(name, within: height) { scroller.scrollTo(name, anchor: nil) }
     Task {
       try? await Task.sleep(for: Self.buildWait)
-      guard waiting == request else { return }
-      waiting = nil
-      if model.hover.frame(of: name) == nil { scroller.scrollTo(name, anchor: .center) }
+      guard model.selection.last == name else { return }
+      if let row = model.hover.frame(of: name), shows(name, within: height) {
+        settle(name, at: row, in: height, ends: ends, using: scroller)
+      } else {
+        scroller.scrollTo(name, anchor: .center)
+      }
     }
   }
 
+  private func shows(_ name: String, within height: CGFloat) -> Bool {
+    model.hover.frame(of: name).map { $0.maxY > 0 && $0.minY < height } ?? false
+  }
+
   private func settle(
-    _ name: String, at row: CGRect, in height: CGFloat, using scroller: ScrollViewProxy
+    _ name: String, at row: CGRect, in height: CGFloat, ends: Ends,
+    using scroller: ScrollViewProxy
   ) {
-    waiting = nil
-    let shown = model.visible
+    let bottom = name == ends.last ? Self.bottomPadding : Self.fadeHeight
     guard
       let anchor = UnitPoint.revealing(
-        row, in: height,
-        clearingTop: name == shown.first?.fileName ? Self.topPadding : 0,
-        bottom: name == shown.last?.fileName ? Self.bottomPadding : Self.fadeHeight)
+        row, in: height, clearingTop: name == ends.first ? Self.topPadding : 0, bottom: bottom)
     else { return }
     scroller.scrollTo(name, anchor: anchor)
   }
 
   @ViewBuilder
   private func row(
-    for entry: ThoughtEntry, in height: CGFloat, using scroller: ScrollViewProxy
+    for entry: ThoughtEntry, in height: CGFloat, ends: Ends,
+    using scroller: ScrollViewProxy
   ) -> some View {
     let name = entry.fileName
-    let request = waiting?.name == name ? waiting?.serial : nil
     let selected = model.selection.contains(name)
+    let cursor = model.editing == nil && model.selection.last == name
     let hovered = model.hoveredRow == name
     let time = timeLabel(for: entry)
     let editing = model.editing?.name == name
@@ -108,11 +119,17 @@ struct ThoughtListView: View {
     }
     .id(name)
     .onGeometryChange(for: RowPlacement.self) {
-      RowPlacement(frame: $0.frame(in: .named(RowHover.space)), request: request)
+      let frame = $0.frame(in: .named(RowHover.space))
+      let key =
+        editing || cursor
+        ? KeptRow.Key(name: name, isEditing: editing) : nil
+      return RowPlacement(frame: frame, key: key)
     } action: { placement in
       model.hover.place(name, at: placement.frame)
-      guard placement.request != nil, waiting?.name == name else { return }
-      settle(name, at: placement.frame, in: height, using: scroller)
+      guard let key = placement.key, kept.isDue(key, followsCursor: model.followsCursor) else {
+        return
+      }
+      settle(name, at: placement.frame, in: height, ends: ends, using: scroller)
     }
     .onDisappear { model.hover.place(name, at: nil) }
     .onTapGesture(count: 2) {
@@ -139,14 +156,14 @@ struct ThoughtListView: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  private struct RevealRequest: Equatable {
-    let name: String
-    let serial: Int
+  private struct Ends {
+    let first: String?
+    let last: String?
   }
 
   private struct RowPlacement: Equatable {
     let frame: CGRect
-    let request: Int?
+    let key: KeptRow.Key?
   }
 
   private struct BottomFade: ViewModifier {

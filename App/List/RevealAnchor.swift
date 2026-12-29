@@ -17,3 +17,22 @@ extension UnitPoint {
     return UnitPoint(x: 0.5, y: travel > 0 ? origin / travel : 0)
   }
 }
+
+final class KeptRow {
+  struct Key: Equatable {
+    let name: String
+    let isEditing: Bool
+  }
+
+  private var seen: Key?
+
+  func forget() {
+    seen = nil
+  }
+
+  func isDue(_ key: Key, followsCursor: Bool) -> Bool {
+    defer { seen = key }
+    if key.isEditing { return key != seen }
+    return key.name != seen?.name && followsCursor
+  }
+}
