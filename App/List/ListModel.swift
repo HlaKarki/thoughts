@@ -245,6 +245,10 @@ final class ListModel {
     }
   }
 
+  func countHiddenByFilter(_ entries: [ThoughtEntry]) -> Int {
+    entries.count { !passesFilter($0, keeping: []) }
+  }
+
   private var offStrip: Set<String> {
     guard strip.isFiltering else { return [] }
     let kept = keptRows
