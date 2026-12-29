@@ -653,6 +653,32 @@ extension UndoTests {
     #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work"] })
   }
 
+  @Test func pickingMoreKeepsThePickerOpenAndPickingClosesIt() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 1)
+    let model = rig.fixture.model
+    model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(model.isPickerOpen)
+    model.picker?.query = "home"
+    model.perform(.pickerPick)
+    #expect(!model.isPickerOpen)
+    #expect(model.focus == .list)
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work", "home"] })
+  }
+
+  @Test func pickingAnImpossibleNameKeepsThePickerOpen() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 1)
+    let model = rig.fixture.model
+    model.picker?.query = "a b"
+    model.perform(.pickerPick)
+    #expect(model.isPickerOpen)
+    #expect(model.feedback?.text == "Label names can't have spaces")
+    #expect(try Self.stored(rig).allSatisfy { $0.tags.isEmpty })
+  }
+
   @Test func oneThoughtUsesTheSingularChip() async throws {
     let rig = try Self.rig()
     _ = try Self.labelled(rig, count: 1)

@@ -274,8 +274,12 @@ enum KeyRouterCases {
           name: "Down with the picker open and \(focus) focused moves", key: .downArrow,
           focus: focus, overlay: .picker, expected: .pickerMove(1)),
         KeyRouterCase(
-          name: "Return with the picker open and \(focus) focused checks", key: .return,
-          focus: focus, overlay: .picker, expected: .pickerToggle),
+          name: "Return with the picker open and \(focus) focused picks and closes", key: .return,
+          focus: focus, overlay: .picker, expected: .pickerPick),
+        KeyRouterCase(
+          name: "Command Return with the picker open and \(focus) focused picks and stays",
+          key: .return, modifiers: .command, focus: focus, overlay: .picker,
+          expected: .pickerToggle),
         KeyRouterCase(
           name: "Command F with the picker open and \(focus) focused is left to the field",
           key: KeyEquivalent("f"), modifiers: .command, focus: focus, overlay: .picker,

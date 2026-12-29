@@ -60,6 +60,7 @@ enum KeyCommand: Equatable {
   case suggestClose
   case openLabels
   case pickerMove(Int)
+  case pickerPick
   case pickerToggle
   case pickerClose
   case labelMenuMove(Int)

@@ -70,8 +70,8 @@ struct ActionBar: View {
       return [Hint(label: "Run", key: "↵"), Hint(label: "Close", key: "esc")]
     case .picker:
       return [
-        Hint(label: "Check", key: "↵"), Hint(label: "Move", key: "↑↓"),
-        Hint(label: "Done", key: "esc"),
+        Hint(label: "Pick", key: "↵"), Hint(label: "Pick more", key: "⌘↵"),
+        Hint(label: "Close", key: "esc"),
       ]
     case .labelMenu:
       return [

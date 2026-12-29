@@ -52,7 +52,7 @@ struct ActionBarLayoutTests {
       hints: [["Run", "↵"], ["Close", "esc"]]),
     Case(
       name: "picker", focus: .picker, hasEntries: true, inputIsEmpty: true, width: 360,
-      hints: [["Check", "↵"], ["Move", "↑↓"], ["Done", "esc"]]),
+      hints: [["Pick", "↵"], ["Pick more", "⌘↵"], ["Close", "esc"]]),
     Case(
       name: "label menu", focus: .labelMenu, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Pick", "↵"], ["Move", "↑↓"], ["Close", "esc"]]),

@@ -4,6 +4,10 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ## Unreleased
 
+### Changed
+
+- Picking a label closes the label picker. To pick several, press ⌘Return or ⌘-click, which keeps it open.
+
 ### Fixed
 
 - The command that Settings copies for Claude Code adds Thoughts for every folder. It used to add it only for the folder you ran the command in.

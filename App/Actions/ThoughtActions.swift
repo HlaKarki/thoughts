@@ -45,6 +45,7 @@ final class ThoughtActions {
     case .openSource: openSource()
     case .showInFinder: showInFinder()
     case .saveEdit: saveEdit()
+    case .pickerPick: if togglePicked() { list.closePicker() }
     case .pickerToggle: togglePicked()
     case .nameSubmit: submitName()
     case .deleteLabel(let name): relabel(.delete(name))
@@ -284,13 +285,15 @@ final class ThoughtActions {
     }
   }
 
-  private func togglePicked() {
-    guard let picker = list.picker else { return }
+  @discardableResult
+  private func togglePicked() -> Bool {
+    guard let picker = list.picker else { return false }
     guard let edit = picker.toggle() else {
       if let problem = picker.problem { list.tell(problem.message) }
-      return
+      return false
     }
     if picker.isRows { relabel(edit) }
+    return true
   }
 
   func relabel(_ edit: LabelEdit) {

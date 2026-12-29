@@ -113,7 +113,8 @@ enum KeyRouter {
     switch (press.key, press.modifiers) {
     case (.upArrow, []): .pickerMove(-1)
     case (.downArrow, []): .pickerMove(1)
-    case (.return, []): .pickerToggle
+    case (.return, []): .pickerPick
+    case (.return, .command): .pickerToggle
     case (KeyEquivalent("l"), .command): .pickerClose
     case (.tab, []), (.tab, .shift): .ignore
     default: nil
