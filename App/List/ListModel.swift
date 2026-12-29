@@ -133,7 +133,6 @@ final class ListModel {
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
   private var writing: [UUID: [String]] = [:]
-  @ObservationIgnored private var lastSaved: String?
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
   var isLabelMenuOpen: Bool { labelMenu != nil }
@@ -256,22 +255,17 @@ final class ListModel {
     return Set(entries.filter { !passesFilter($0, keeping: kept) }.map(\.fileName))
   }
 
-  private func filteredOut(held: Set<String>) -> Set<String> {
-    let byLabel = !SearchQuery(searchText).filters.labels.isEmpty
+  private var filteredOut: Set<String> {
     let kept = keptRows
-    let missed = entries.filter {
-      (byLabel || held.contains($0.fileName) || $0.fileName == lastSaved)
-        && !passesSearch($0, keeping: kept)
-    }
-    return offStrip.union(missed.map(\.fileName))
+    return offStrip.union(
+      entries.filter { !passesSearch($0, keeping: kept) }.map(\.fileName))
   }
 
   func movingSelectionOffFilteredRows(_ change: () -> Void) {
     guard !selection.isEmpty else { return change() }
     let before = visible.map(\.fileName)
-    let held = keptRows
     change()
-    moveSelection(off: filteredOut(held: held).intersection(before).intersection(selection))
+    moveSelection(off: filteredOut.intersection(before).intersection(selection))
   }
 
   private func leaveHiddenRows() {
@@ -807,7 +801,6 @@ final class ListModel {
     if current { editing?.isSaving = false }
     switch outcome {
     case .saved(let thought):
-      lastSaved = name
       replace(thought)
       if current { endEdit() }
     case .changed(let fresh):

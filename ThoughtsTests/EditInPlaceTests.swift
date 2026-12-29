@@ -84,6 +84,23 @@ struct EditInPlaceTests {
     #expect(model.focus == .list)
   }
 
+  @Test func markingAnOpenSearchResultDoneHandsOverTheSelection() async throws {
+    let rig = try ThoughtActionsTests.rig()
+    let model = rig.fixture.model
+    let names = try ["one", "two", "three"].enumerated().map { offset, text in
+      try rig.fixture.addText(text, daysAgo: Double(3 - offset)).file.lastPathComponent
+    }
+    try rig.fixture.reload()
+    model.query = "is:open"
+    model.select(names[1], extend: false)
+    rig.actions.perform(.toggleDone)
+    await rig.actions.pending?.value
+    try rig.fixture.deliver()
+    #expect(model.visible.map(\.fileName) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+  }
+
   @Test func enterSavesTheEditWithTheVersionReadWhenEditingBegan() async throws {
     let rig = try ThoughtActionsTests.rig()
     let thought = try rig.fixture.addText("Ask the team for the staging API key", daysAgo: 1)
