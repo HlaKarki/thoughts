@@ -63,6 +63,27 @@ struct EditInPlaceTests {
     #expect(model.selection == click.expected.map { names[$0] })
   }
 
+  @Test func aSavedSearchResultThatStopsMatchingAtTheNextReloadHandsOverTheSelection()
+    async throws
+  {
+    let rig = try ThoughtActionsTests.rig()
+    let model = rig.fixture.model
+    let rows = try ["foo one", "foo two", "foo three"].enumerated().map { offset, text in
+      try rig.fixture.addText(text, daysAgo: Double(3 - offset))
+    }
+    try rig.fixture.reload()
+    let names = rows.map { $0.file.lastPathComponent }
+    model.query = "foo"
+    EditInPlaceTests.begin(rig, rows[1])
+    model.editText = "two"
+    rig.actions.perform(.saveEdit)
+    await rig.actions.pending?.value
+    try rig.fixture.deliver()
+    #expect(model.visible.map(\.fileName) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+  }
+
   @Test func enterSavesTheEditWithTheVersionReadWhenEditingBegan() async throws {
     let rig = try ThoughtActionsTests.rig()
     let thought = try rig.fixture.addText("Ask the team for the staging API key", daysAgo: 1)

@@ -133,6 +133,7 @@ final class ListModel {
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
   private var writing: [UUID: [String]] = [:]
+  @ObservationIgnored private var lastSaved: String?
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
   var isLabelMenuOpen: Bool { labelMenu != nil }
@@ -259,7 +260,8 @@ final class ListModel {
     let byLabel = !SearchQuery(searchText).filters.labels.isEmpty
     let kept = keptRows
     let missed = entries.filter {
-      (byLabel || held.contains($0.fileName)) && !passesSearch($0, keeping: kept)
+      (byLabel || held.contains($0.fileName) || $0.fileName == lastSaved)
+        && !passesSearch($0, keeping: kept)
     }
     return offStrip.union(missed.map(\.fileName))
   }
@@ -805,6 +807,7 @@ final class ListModel {
     if current { editing?.isSaving = false }
     switch outcome {
     case .saved(let thought):
+      lastSaved = name
       replace(thought)
       if current { endEdit() }
     case .changed(let fresh):
