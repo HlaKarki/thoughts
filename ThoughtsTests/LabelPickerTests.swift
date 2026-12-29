@@ -178,6 +178,40 @@ extension LabelPickerTests {
     #expect(model.selection == [names[0]])
   }
 
+  @Test(arguments: [true, false])
+  func aLabelSearchFollowsThePickerLikeTheStrip(_ staysOpen: Bool) async throws {
+    let rig = try UndoTests.rig()
+    UndoTests.wired(rig)
+    let model = rig.fixture.model
+    let rows = try ["a", "b", "c"].enumerated().map { offset, text in
+      try rig.fixture.addText(text, daysAgo: Double(4 - offset), tags: ["prompt"])
+    }
+    try rig.fixture.addText("never matched", daysAgo: 0.5, tags: ["work"])
+    try rig.fixture.reload()
+    let names = rows.map { $0.file.lastPathComponent }
+    model.query = "label:prompt"
+    model.select(names[1], extend: false)
+    model.perform(.openLabels)
+    model.picker?.query = "prompt"
+    model.perform(staysOpen ? .pickerToggle : .pickerPick)
+    await rig.actions.pending?.value
+    try rig.fixture.deliver()
+    if staysOpen {
+      #expect(Self.shown(rig) == names)
+      #expect(model.selection == [names[1]])
+      #expect(model.isPickerOpen)
+      model.perform(.pickerClose)
+    }
+    #expect(Self.shown(rig) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+
+    rig.actions.undoManager.undo()
+    try rig.fixture.deliver()
+    #expect(Self.shown(rig) == names)
+    #expect(model.selection == [names[1]])
+  }
+
   @Test func pickingMoreKeepsTheThoughtUntilThePickerCloses() async throws {
     let (rig, names) = try Self.pickingOffTheFilter(.oneLabel, texts: ["only"])
     let model = rig.fixture.model

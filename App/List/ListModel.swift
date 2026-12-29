@@ -113,6 +113,7 @@ final class ListModel {
   @ObservationIgnored private var isPanelShown = false
   private(set) var addedCount = 0
   private(set) var matches: Set<String>?
+  private var earlierMatches: Set<String> = []
   private(set) var imageExcerpts: [String: String] = [:]
   var now = Date()
   var selection: [String] = [] {
@@ -200,17 +201,14 @@ final class ListModel {
   }
 
   var visible: [ThoughtEntry] {
+    let kept = keptRows
     var shown: [ThoughtEntry]
-    if let matches {
-      shown = entries.filter { entry in
-        guard case .thought(let thought) = entry else { return false }
-        return matches.contains(thought.id.rawValue)
-      }
+    if matches != nil {
+      shown = entries.filter { passesSearch($0, keeping: kept) }
     } else {
       shown = entries.filter { !$0.isCleared }
     }
     if strip.isFiltering {
-      let kept = keptRows
       shown = shown.filter { passesFilter($0, keeping: kept) }
     }
     guard !pendingRemoval.isEmpty else { return shown }
@@ -226,6 +224,13 @@ final class ListModel {
     return names
   }
 
+  private func passesSearch(_ entry: ThoughtEntry, keeping kept: Set<String>) -> Bool {
+    guard let matches else { return true }
+    guard case .thought(let thought) = entry else { return false }
+    let id = thought.id.rawValue
+    return matches.contains(id) || earlierMatches.contains(id) && kept.contains(entry.fileName)
+  }
+
   private func passesFilter(_ entry: ThoughtEntry, keeping kept: Set<String>) -> Bool {
     if kept.contains(entry.fileName) { return true }
     return switch entry {
@@ -234,10 +239,17 @@ final class ListModel {
     }
   }
 
-  private var filteredOut: Set<String> {
+  private var offStrip: Set<String> {
     guard strip.isFiltering else { return [] }
     let kept = keptRows
     return Set(entries.filter { !passesFilter($0, keeping: kept) }.map(\.fileName))
+  }
+
+  private var filteredOut: Set<String> {
+    guard matches != nil, !SearchQuery(searchText).filters.labels.isEmpty else { return offStrip }
+    let kept = keptRows
+    return offStrip.union(
+      entries.filter { !passesSearch($0, keeping: kept) }.map(\.fileName))
   }
 
   func movingSelectionOffFilteredRows(_ change: () -> Void) {
@@ -390,7 +402,7 @@ final class ListModel {
     else {
       return
     }
-    let hidden = filteredOut
+    let hidden = offStrip
     pendingReveal = names.filter { !hidden.contains($0) }
     settleReveal()
   }
@@ -450,7 +462,7 @@ final class ListModel {
         strip.refresh(from: entries)
         settlePending()
         now = Date()
-        refreshMatches()
+        refreshMatches(reloading: true)
         settleReveal()
       }
       pruneSelection()
@@ -1239,17 +1251,21 @@ final class ListModel {
     }
   }
 
-  private func refreshMatches() {
+  private func refreshMatches(reloading: Bool = false) {
     guard isSearching else {
       matches = nil
+      earlierMatches = []
       imageExcerpts = [:]
       return
     }
     do {
       let ids = try index.search(searchText)
-      matches = Set(ids.map(\.rawValue))
+      let found = Set(ids.map(\.rawValue))
+      earlierMatches = reloading ? earlierMatches.union(matches ?? []).subtracting(found) : []
+      matches = found
+      let shown = ids + earlierMatches.compactMap { ThoughtID(rawValue: $0) }
       imageExcerpts = Dictionary(
-        uniqueKeysWithValues: try index.imageTextExcerpts(for: ids, query: searchText).map {
+        uniqueKeysWithValues: try index.imageTextExcerpts(for: shown, query: searchText).map {
           ($0.key.rawValue, $0.value)
         })
     } catch let error as ThoughtsError {
