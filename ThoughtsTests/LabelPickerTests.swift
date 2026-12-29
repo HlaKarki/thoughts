@@ -124,3 +124,147 @@ struct LabelPickerTests {
     #expect(!ActionCatalog.items(for: [broken]).contains { $0.id == "labels" })
   }
 }
+
+extension LabelPickerTests {
+  enum FilterForm: CaseIterable {
+    case oneLabel, twoLabels, hashSearch
+  }
+
+  static func shown(_ rig: ThoughtActionsTests.Rig) -> [String] {
+    rig.fixture.model.visible.map(\.fileName)
+  }
+
+  static func pickingOffTheFilter(
+    _ form: FilterForm, texts: [String]
+  ) throws -> (rig: ThoughtActionsTests.Rig, names: [String]) {
+    let rig = try UndoTests.rig()
+    UndoTests.wired(rig)
+    let model = rig.fixture.model
+    let rows = try texts.enumerated().map { offset, text in
+      try rig.fixture.addText(text, daysAgo: Double(texts.count - offset), tags: ["prompt"])
+    }
+    try rig.fixture.reload()
+    switch form {
+    case .oneLabel: model.strip.select("prompt")
+    case .twoLabels:
+      model.strip.add("agent")
+      model.strip.select("prompt")
+      model.strip.toggle("agent")
+    case .hashSearch: model.query = "#prompt"
+    }
+    let names = rows.map { $0.file.lastPathComponent }
+    model.select(names[names.count / 2], extend: false)
+    model.perform(.openLabels)
+    model.picker?.query = "prompt"
+    return (rig, names)
+  }
+
+  @Test(arguments: FilterForm.allCases)
+  func returnTakesARelabeledThoughtOutAndUndoBringsItBack(_ form: FilterForm) async throws {
+    let (rig, names) = try Self.pickingOffTheFilter(form, texts: ["a", "b", "c"])
+    let model = rig.fixture.model
+    model.perform(.pickerPick)
+    await rig.actions.pending?.value
+    #expect(Self.shown(rig) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+
+    rig.actions.undoManager.undo()
+    #expect(Self.shown(rig) == names)
+    #expect(model.selection == [names[1]])
+
+    rig.actions.undoManager.redo()
+    #expect(Self.shown(rig) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+  }
+
+  @Test func pickingMoreKeepsTheThoughtUntilThePickerCloses() async throws {
+    let (rig, names) = try Self.pickingOffTheFilter(.oneLabel, texts: ["only"])
+    let model = rig.fixture.model
+    model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    try rig.fixture.reload()
+    #expect(Self.shown(rig) == names)
+    #expect(model.selection == names)
+
+    model.perform(.pickerClose)
+    #expect(Self.shown(rig).isEmpty)
+    #expect(model.selection.isEmpty)
+    #expect(model.focus == .input)
+    #expect(model.emptyFilterMessage == "No thoughts in prompt")
+    #expect(model.feedback?.text == "Labelled 1 thought. Press ⌘Z to undo.")
+
+    rig.actions.undoManager.undo()
+    #expect(Self.shown(rig) == names)
+    #expect(model.selection == names)
+    #expect(model.focus == .list)
+  }
+
+  @Test func aJustSavedThoughtStaysUntilItsLabelsChange() async throws {
+    let rig = try UndoTests.rig()
+    UndoTests.wired(rig)
+    let model = rig.fixture.model
+    let old = try rig.fixture.addText("old", daysAgo: 1, tags: ["prompt"])
+    try rig.fixture.reload()
+    model.strip.select("prompt")
+    rig.fixture.input.unpick("prompt")
+    rig.fixture.input.text = "plain thought"
+    await rig.fixture.input.submit()
+    try rig.fixture.reload()
+    #expect(Self.shown(rig).count == 2)
+
+    model.select(Self.shown(rig)[1], extend: false)
+    model.perform(.openLabels)
+    model.picker?.query = "other"
+    model.perform(.pickerPick)
+    await rig.actions.pending?.value
+    #expect(Self.shown(rig) == [old.file.lastPathComponent])
+    #expect(model.selection == [old.file.lastPathComponent])
+  }
+
+  @Test func savingAnEditThatDropsTheLabelTakesTheThoughtOut() async throws {
+    let (rig, names) = try Self.pickingOffTheFilter(.oneLabel, texts: ["a", "b", "c"])
+    let model = rig.fixture.model
+    model.perform(.pickerClose)
+    model.perform(.edit)
+    model.perform(.openLabels)
+    model.picker?.query = "prompt"
+    model.perform(.pickerPick)
+    #expect(Self.shown(rig) == names)
+
+    model.perform(.saveEdit)
+    await rig.actions.pending?.value
+    #expect(Self.shown(rig) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+
+    rig.actions.undoManager.undo()
+    #expect(Self.shown(rig) == names)
+    #expect(model.selection == [names[1]])
+  }
+
+  @Test func deletingASelectedLabelTakesItsThoughtsOutOnceTheFilesAreRewritten() async throws {
+    let rig = try UndoTests.rig()
+    UndoTests.wired(rig)
+    let model = rig.fixture.model
+    let kept = try rig.fixture.addText("kept", daysAgo: 2, tags: ["prompt"])
+    let leaving = try rig.fixture.addText("leaving", daysAgo: 1, tags: ["agent"])
+    try rig.fixture.reload()
+    model.strip.select("prompt")
+    model.strip.toggle("agent")
+    model.select(leaving.file.lastPathComponent, extend: false)
+
+    rig.actions.relabel(.delete("agent"))
+    #expect(Self.shown(rig).count == 2)
+    await rig.actions.pending?.value
+    #expect(Self.shown(rig) == [kept.file.lastPathComponent])
+    #expect(model.selection == [kept.file.lastPathComponent])
+
+    rig.actions.undoManager.undo()
+    #expect(model.selection == [leaving.file.lastPathComponent])
+
+    rig.actions.undoManager.redo()
+    #expect(Self.shown(rig) == [kept.file.lastPathComponent])
+    #expect(model.selection == [kept.file.lastPathComponent])
+  }
+}

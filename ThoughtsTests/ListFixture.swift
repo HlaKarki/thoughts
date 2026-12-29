@@ -71,7 +71,7 @@ final class ListFixture {
       mounts: mounts, feedbackDelay: feedbackDelay, storageRetry: storageRetry)
     input = InputModel(
       location: location, now: { Self.now }, onFailure: { [model] in model.tell($0) })
-    input.onManualSave = { [model] in model.noteSaved($0.file) }
+    input.onManualSave = { [model] in model.noteSaved($0) }
     input.follow(model)
   }
 

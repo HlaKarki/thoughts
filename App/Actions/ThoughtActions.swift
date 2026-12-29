@@ -317,8 +317,8 @@ final class ThoughtActions {
     if suppressing { list.strip.suppress(label) }
     let oldIndex = list.strip.names.firstIndex { LabelRules.key($0) == LabelRules.key(label) }
     let oldName = oldIndex.map { list.strip.names[$0] } ?? label
+    list.holdRows(shown)
     let inverse = list.strip.apply(edit)
-    list.strip.holdVisible(shown)
     run(
       { store in
         var amendments: [Amendment] = []
@@ -357,6 +357,7 @@ final class ThoughtActions {
       rollback: { [list] _ in
         if suppressing { list.strip.release(label) }
         if let inverse { list.strip.perform(inverse) }
+        list.releaseRows(shown)
       },
       finish: { [self] result in
         if suppressing { list.strip.release(label) }
@@ -364,8 +365,8 @@ final class ThoughtActions {
           list.strip.perform(
             .insert(oldName, at: oldIndex ?? list.strip.names.count, selected: false))
         }
-        list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
+        list.releaseRows(shown)
         if let inverse { record(.folder(result.reversals, restoring: inverse)) }
         folderChip(edit, applied: result.applied.count, skipped: result.skipped)
       })
@@ -441,6 +442,8 @@ final class ThoughtActions {
     guard !unique.isEmpty, let store = makeStore() else { return }
     list.strip.apply(edit)
     let ids = unique.map(\.id)
+    let names = unique.map { $0.file.lastPathComponent }
+    list.holdRows(names)
     var held: [ThoughtID: [String]] = [:]
     for (row, shown) in zip(unique, list.displayedTags(for: unique)) {
       held[row.id] = LabelPickerModel.retagged(shown, add: add, remove: remove)
@@ -475,11 +478,14 @@ final class ThoughtActions {
             skipped: missing + outcome.skipped.count))
       },
       store: store,
-      rollback: { [list] _ in list.releaseTags(ids) },
+      rollback: { [list] _ in
+        list.releaseTags(ids)
+        list.releaseRows(names)
+      },
       finish: { [self] result in
-        list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
         list.releaseTags(ids)
+        list.releaseRows(names)
         if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
         if result.skipped > 0 {
           list.tell(Self.skipLine(result.skipped))

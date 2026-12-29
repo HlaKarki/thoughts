@@ -133,6 +133,7 @@ extension ThoughtActions {
           }
         }
         record(.amend(zip(current, applied).map { $0.flipped(at: $1.version) }))
+        list.replace(applied)
         list.reveal(applied.map { $0.file.lastPathComponent })
       case .folder(let reversals, let restoring):
         let current = reversals.map { reversal in
@@ -147,12 +148,12 @@ extension ThoughtActions {
         let flipped = current.compactMap { reversal in
           landed[reversal.id].map { reversal.flipped(at: $0.version) }
         }
-        let inverse = list.strip.perform(restoring)
-        record(.folder(flipped, restoring: inverse))
-        let names = outcome.applied.map { $0.file.lastPathComponent }
-        list.strip.holdVisible(names)
-        list.replace(outcome.applied)
-        list.reveal(names)
+        list.movingSelectionOffFilteredRows {
+          let inverse = list.strip.perform(restoring)
+          record(.folder(flipped, restoring: inverse))
+          list.replace(outcome.applied)
+        }
+        list.reveal(outcome.applied.map { $0.file.lastPathComponent })
         if !outcome.skipped.isEmpty { list.tell(Self.skipLine(outcome.skipped.count)) }
       case .amendEach(let reversals):
         let current = reversals.map { reversal in
@@ -169,7 +170,6 @@ extension ThoughtActions {
         }
         if !flipped.isEmpty { record(.amendEach(flipped)) }
         let names = outcome.applied.map { $0.file.lastPathComponent }
-        list.strip.holdVisible(names)
         list.replace(outcome.applied)
         list.reveal(names)
         if !outcome.skipped.isEmpty { list.tell(Self.skipLine(outcome.skipped.count)) }

@@ -131,6 +131,7 @@ final class ListModel {
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
+  private var writing: [String: Int] = [:]
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
   var isLabelMenuOpen: Bool { labelMenu != nil }
@@ -209,15 +210,70 @@ final class ListModel {
       shown = entries.filter { !$0.isCleared }
     }
     if strip.isFiltering {
-      shown = shown.filter { entry in
-        switch entry {
-        case .thought(let thought): strip.admits(thought, name: entry.fileName)
-        case .malformed: strip.admitsOther(name: entry.fileName)
-        }
-      }
+      let kept = keptRows
+      shown = shown.filter { passesFilter($0, keeping: kept) }
     }
     guard !pendingRemoval.isEmpty else { return shown }
     return shown.filter { !pendingRemoval.contains($0.fileName) }
+  }
+
+  private var keptRows: Set<String> {
+    var names = Set(writing.keys)
+    if let editing { names.insert(editing.name) }
+    if case .rows(let rows) = picker?.target {
+      names.formUnion(rows.map { $0.file.lastPathComponent })
+    }
+    return names
+  }
+
+  private func passesFilter(_ entry: ThoughtEntry, keeping kept: Set<String>) -> Bool {
+    if kept.contains(entry.fileName) { return true }
+    return switch entry {
+    case .thought(let thought): strip.admits(thought, name: entry.fileName)
+    case .malformed: strip.admitsOther(name: entry.fileName)
+    }
+  }
+
+  private var filteredOut: Set<String> {
+    guard strip.isFiltering else { return [] }
+    let kept = keptRows
+    return Set(entries.filter { !passesFilter($0, keeping: kept) }.map(\.fileName))
+  }
+
+  func movingSelectionOffFilteredRows(_ change: () -> Void) {
+    guard !selection.isEmpty else { return change() }
+    let before = visible.map(\.fileName)
+    change()
+    let gone = filteredOut.intersection(before).intersection(selection)
+    guard !gone.isEmpty else { return }
+    let stillSelected = selection.filter { !gone.contains($0) }
+    guard stillSelected.isEmpty, focus == .list else {
+      selection = stillSelected
+      return
+    }
+    let shown = Set(visible.map(\.fileName))
+    let next =
+      Self.neighbor(of: gone, in: before, where: shown.contains)
+      ?? before.first(where: shown.contains)
+    selection = next.map { [$0] } ?? []
+    if next == nil {
+      keepsFeedback = true
+      focus = .input
+      keepsFeedback = false
+    }
+  }
+
+  func holdRows(_ names: [String]) {
+    for name in names { writing[name, default: 0] += 1 }
+  }
+
+  func releaseRows(_ names: [String]) {
+    movingSelectionOffFilteredRows {
+      for name in names {
+        guard let count = writing[name] else { continue }
+        writing[name] = count > 1 ? count - 1 : nil
+      }
+    }
   }
 
   func isDone(_ thought: Thought) -> Bool {
@@ -280,8 +336,8 @@ final class ListModel {
     if strip.hashPrefix != before { scheduleSearch() }
   }
 
-  func noteSaved(_ file: URL) {
-    strip.holdVisible([file.lastPathComponent])
+  func noteSaved(_ save: ManualSave) {
+    strip.keepSaved(save.file.lastPathComponent, tags: save.tags)
   }
 
   var selectedEntries: [ThoughtEntry] {
@@ -334,7 +390,8 @@ final class ListModel {
     else {
       return
     }
-    pendingReveal = names
+    let hidden = filteredOut
+    pendingReveal = names.filter { !hidden.contains($0) }
     settleReveal()
   }
 
@@ -351,12 +408,16 @@ final class ListModel {
   }
 
   func neighbor(excluding names: Set<String>) -> String? {
-    let all = visible.map(\.fileName)
-    guard let first = all.firstIndex(where: names.contains),
-      let last = all.lastIndex(where: names.contains)
+    Self.neighbor(of: names, in: visible.map(\.fileName)) { !names.contains($0) }
+  }
+
+  private static func neighbor(
+    of leaving: Set<String>, in all: [String], where stays: (String) -> Bool
+  ) -> String? {
+    guard let first = all.firstIndex(where: leaving.contains),
+      let last = all.lastIndex(where: leaving.contains)
     else { return nil }
-    if let before = all[..<first].last(where: { !names.contains($0) }) { return before }
-    return all[(last + 1)...].first(where: { !names.contains($0) })
+    return all[..<first].last(where: stays) ?? all[(last + 1)...].first(where: stays)
   }
 
   func reselect(_ names: [String], ifStillOn neighbor: String?) {
@@ -383,14 +444,15 @@ final class ListModel {
 
   func load() {
     do {
-      let before = visible.map(\.fileName)
-      entries = try index.entries(includeCleared: true)
-      strip.refresh(from: entries)
-      strip.holdVisible(before)
-      settlePending()
-      now = Date()
-      refreshMatches()
-      settleReveal()
+      let fresh = try index.entries(includeCleared: true)
+      movingSelectionOffFilteredRows {
+        entries = fresh
+        strip.refresh(from: entries)
+        settlePending()
+        now = Date()
+        refreshMatches()
+        settleReveal()
+      }
       pruneSelection()
       endEditIfDeleted()
     } catch let error as ThoughtsError {
@@ -664,14 +726,18 @@ final class ListModel {
 
   private func cancelEdit() {
     guard editing?.isSaving != true else { return }
-    editing = nil
-    if focus == .edit { focus = .list }
+    movingSelectionOffFilteredRows {
+      editing = nil
+      if focus == .edit { focus = .list }
+    }
   }
 
   private func endEdit() {
-    editing = nil
-    if picker?.isEdit == true { dismissPicker(to: .list) }
-    if focus == .edit { focus = .list }
+    movingSelectionOffFilteredRows {
+      editing = nil
+      if picker?.isEdit == true { dismissPicker(to: .list) }
+      if focus == .edit { focus = .list }
+    }
     runQueuedSelect()
   }
 
@@ -741,7 +807,7 @@ final class ListModel {
       updated[position] = .thought(thought)
       changed = true
     }
-    if changed { entries = updated }
+    if changed { movingSelectionOffFilteredRows { entries = updated } }
   }
 
   private func retagPending(for op: StripOp) {
@@ -960,10 +1026,12 @@ final class ListModel {
   }
 
   private func dismissPicker(to back: Focus) {
-    picker = nil
-    keepsFeedback = true
-    focus = back
-    keepsFeedback = false
+    movingSelectionOffFilteredRows {
+      picker = nil
+      keepsFeedback = true
+      focus = back
+      keepsFeedback = false
+    }
   }
 
   private func openMenu() {

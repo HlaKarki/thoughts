@@ -145,7 +145,7 @@ final class AppState {
     self.offers = offers
     pasteboard.onOwnChange = { [offers] in offers.noteOwn($0) }
     input.onManualSave = { [offers, list] in
-      list.noteSaved($0.file)
+      list.noteSaved($0)
       offers.noteSaved(changeCount: $0.pasteboardChangeCount, file: $0.sourceFile)
     }
     let capture = CaptureCoordinator(
