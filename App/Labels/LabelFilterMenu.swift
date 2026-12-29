@@ -24,7 +24,9 @@ struct LabelFilterMenu: View {
             .padding(.leading, PopupMetrics.textInset)
             .frame(maxWidth: .infinity, minHeight: PopupMetrics.rowHeight, alignment: .leading)
         } else {
-          PopupRows(rowCount: items.count, highlight: highlight) {
+          PopupRows(
+            rowCount: items.count, highlight: highlight, follows: menu.followsHighlight
+          ) {
             ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
               row(item, highlighted: offset == highlight, offset: offset)
                 .id(offset)
@@ -51,7 +53,7 @@ struct LabelFilterMenu: View {
 
   private func row(_ item: LabelMenuItem, highlighted: Bool, offset: Int) -> some View {
     Button {
-      menu.highlight = offset
+      menu.point(at: offset)
       list.pickLabel(
         item.name, NSApp.currentEvent?.modifierFlags.contains(.command) == true ? .command : .click)
     } label: {

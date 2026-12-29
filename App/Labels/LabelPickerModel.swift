@@ -31,12 +31,20 @@ final class LabelPickerModel {
 
   let target: Target
   var query = "" {
-    didSet { if query != oldValue { storedHighlight = 0 } }
+    didSet {
+      guard query != oldValue else { return }
+      followsHighlight = true
+      storedHighlight = 0
+    }
   }
+  @ObservationIgnored private(set) var followsHighlight = true
   private var storedHighlight = 0
   var highlight: Int {
     get { min(storedHighlight, max(items.count - 1, 0)) }
-    set { storedHighlight = newValue }
+    set {
+      followsHighlight = true
+      storedHighlight = newValue
+    }
   }
 
   @ObservationIgnored private let strip: LabelStripModel
@@ -83,6 +91,11 @@ final class LabelPickerModel {
     }
     if let make = makeName { result.append(PickerItem(name: make, state: .off, isMake: true)) }
     return result
+  }
+
+  func point(at row: Int) {
+    followsHighlight = false
+    storedHighlight = row
   }
 
   func moveHighlight(_ delta: Int) {

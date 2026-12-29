@@ -14,6 +14,7 @@ enum PopupMetrics {
 struct PopupRows<Content: View>: View {
   let rowCount: Int
   let highlight: Int
+  var follows = true
   @ViewBuilder let content: () -> Content
 
   @State private var offset: CGFloat = 0
@@ -34,7 +35,9 @@ struct PopupRows<Content: View>: View {
         offset = value
       }
       .mask { fadeMask }
-      .onChange(of: highlight) { _, row in reveal(row, using: proxy) }
+      .onChange(of: highlight) { _, row in
+        if follows { reveal(row, using: proxy) }
+      }
       .onAppear { reveal(highlight, using: proxy) }
     }
   }

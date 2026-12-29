@@ -12,12 +12,20 @@ struct LabelMenuItem: Equatable {
 @Observable
 final class LabelMenuModel {
   var query = "" {
-    didSet { if query != oldValue { storedHighlight = 0 } }
+    didSet {
+      guard query != oldValue else { return }
+      followsHighlight = true
+      storedHighlight = 0
+    }
   }
+  @ObservationIgnored private(set) var followsHighlight = true
   private var storedHighlight = 0
   var highlight: Int {
     get { min(storedHighlight, max(items.count - 1, 0)) }
-    set { storedHighlight = newValue }
+    set {
+      followsHighlight = true
+      storedHighlight = newValue
+    }
   }
 
   @ObservationIgnored private let strip: LabelStripModel
@@ -42,6 +50,11 @@ final class LabelMenuModel {
   func keepHighlight(on name: String) {
     guard let index = items.firstIndex(where: { $0.name == name }) else { return }
     storedHighlight = index
+  }
+
+  func point(at row: Int) {
+    followsHighlight = false
+    storedHighlight = row
   }
 
   func moveHighlight(_ delta: Int) {

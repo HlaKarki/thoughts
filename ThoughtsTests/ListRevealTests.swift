@@ -291,4 +291,47 @@ struct ListRevealTests {
       try Self.expectReadable(harness, "after the row left the filter")
     }
   }
+
+  static func holdCommand(_ down: Bool, _ harness: PanelHarness) async throws {
+    let event = try #require(
+      NSEvent.keyEvent(
+        with: .flagsChanged, location: .zero, modifierFlags: down ? .command : [],
+        timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: harness.panel.windowNumber, context: nil, characters: "",
+        charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55))
+    NSApp.postEvent(event, atStart: false)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(NSApp.currentEvent?.modifierFlags.contains(.command) == down)
+  }
+
+  @Test(arguments: [KeyCommand.openLabels, .openLabelMenu])
+  func aCommandClickInALongPopupNeverScrollsIt(_ opening: KeyCommand) async throws {
+    try await PanelHarness.run { harness in
+      try harness.seed(["one", "two"])
+      for number in 1...12 { harness.list.strip.add("label-\(number + 10)") }
+      try await harness.show()
+      await harness.press(.up)
+      harness.list.perform(opening)
+      await harness.settle("after opening the popup")
+      let height = CGFloat(PopupMetrics.maxRows) * PopupMetrics.rowHeight
+      let scroller = try #require(
+        PanelHarness.views(of: NSScrollView.self, in: harness.hosting).first {
+          $0.frame.height == height
+        })
+      let eighth = "label-\(PopupMetrics.maxRows + 10)"
+      try await Self.holdCommand(true, harness)
+      VoiceOver.press(
+        eighth, inside: opening == .openLabels ? "Labels" : "Label filter", shownBy: harness.hosting
+      )
+      try await Self.holdCommand(false, harness)
+      await harness.settle("after the command click")
+      let highlight = harness.list.picker?.highlight ?? harness.list.labelMenu?.highlight
+      #expect(highlight == PopupMetrics.maxRows - 1, "the click landed on \(highlight ?? -1)")
+      #expect(
+        scroller.documentVisibleRect.minY == 0,
+        "the click scrolled the popup to \(scroller.documentVisibleRect.minY)")
+      await harness.press(.down)
+      #expect(scroller.documentVisibleRect.minY > PopupMetrics.rowHeight)
+    }
+  }
 }
