@@ -142,8 +142,50 @@ struct LabelMenuTests {
 
   @Test func theMenuNeedsALabel() throws {
     let fixture = try ListFixture()
-    fixture.model.openLabelMenu()
+    fixture.model.perform(.openLabelMenu)
     #expect(fixture.model.labelMenu == nil)
+    fixture.model.perform(.actionsMenu)
+    #expect(!fixture.model.menuItems.contains { $0.id == "filterByLabel" })
+  }
+
+  @Test(arguments: [Focus.input, .search, .list])
+  func closingTheMenuPutsTheFocusBack(_ origin: Focus) throws {
+    let list = try fixture().model
+    list.focus = origin
+    list.perform(.openLabelMenu)
+    #expect(list.focus == .labelMenu)
+    list.perform(.labelMenuClose)
+    #expect(list.labelMenu == nil)
+    #expect(list.focus == origin)
+  }
+
+  @Test func pickingMoreFromTheKeyboardAddsAndRemovesTheHighlightedLabel() throws {
+    let list = try fixture().model
+    list.strip.select("agent")
+    list.perform(.openLabelMenu)
+    let menu = try #require(list.labelMenu)
+    menu.query = "work"
+    list.perform(.labelMenuToggle)
+    #expect(list.strip.selected == ["agent", "work"])
+    #expect(list.labelMenu != nil)
+    #expect(menu.highlightedName == "work")
+    list.perform(.labelMenuToggle)
+    #expect(list.strip.selected == ["agent"])
+    #expect(list.labelMenu != nil)
+  }
+
+  @Test func theActionsMenuOpensTheLabelFilter() throws {
+    let list = try fixture().model
+    list.focus = .list
+    list.perform(.actionsMenu)
+    let row = try #require(list.menuItems.firstIndex { $0.id == "filterByLabel" })
+    #expect(list.menuItems[row].title == "Filter by label…")
+    #expect(list.menuItems[row].shortcut == "⇧⌘L")
+    list.menuHighlight = row
+    list.perform(.menuRun)
+    #expect(list.focus == .labelMenu)
+    list.perform(.labelMenuClose)
+    #expect(list.focus == .list)
   }
 
   @Test func openingFromAnEditSavesTheEditAndOpensTheMenu() async throws {

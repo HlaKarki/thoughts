@@ -213,6 +213,7 @@ struct StripPin: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .help("Filter by label ⇧⌘L")
     .accessibilityLabel(String(localized: "More labels, \(count) hidden"))
   }
 }
@@ -249,6 +250,7 @@ struct StripTab: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(isSelected ? Self.selectedColor(scheme) : Self.restingColor)
+    .help("Next label ⌃⇥")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 

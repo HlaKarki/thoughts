@@ -119,13 +119,14 @@ struct LabelFinalFixTests {
     fixture.model.focus = .list
     fixture.model.perform(.actionsMenu)
     #expect(fixture.model.isMenuOpen)
-    #expect(fixture.model.menuItems.map(\.title) == ["New label…"])
+    #expect(fixture.model.menuItems.map(\.title) == ["Filter by label…", "New label…"])
     fixture.model.perform(.menuClose)
     fixture.model.strip.select("agent")
     fixture.model.perform(.actionsMenu)
     #expect(
       fixture.model.menuItems.map(\.title) == [
-        "New label…", "Rename \u{201C}agent\u{201D}…", "Delete \u{201C}agent\u{201D}",
+        "Filter by label…", "New label…", "Rename \u{201C}agent\u{201D}…",
+        "Delete \u{201C}agent\u{201D}",
       ])
   }
 

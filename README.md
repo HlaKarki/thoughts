@@ -121,7 +121,7 @@ To label a thought as you write it, press ⌘L or click the tag button at the en
 
 To label thoughts you already saved, select them and press ⌘L, or choose Labels… from ⌘K. To make a label before any thought has it, choose New label… from the ⋯ menu.
 
-Once you have a label, a strip under the search field shows All and every label. Click a label to see only its thoughts, and ⌘-click another to add it. Click All, or the selected label again, to see every thought. ⌃Tab and ⌃⇧Tab step through the strip. When the strip holds more labels than fit, scroll it sideways, or click +N at its right edge to see every label with its number of thoughts. Drag a label to move it along the strip.
+Once you have a label, a strip under the search field shows All and every label. Click a label to see only its thoughts, and ⌘-click another to add it. Click All, or the selected label again, to see every thought. ⌃Tab and ⌃⇧Tab step through the strip. To go straight to a label from the keyboard, press ⇧⌘L to open the list of labels, type part of a name and press Return. ⌘Return adds or removes the highlighted label and keeps the list open, and Esc closes it. When the strip holds more labels than fit, scroll it sideways, or click +N at its right edge to see every label with its number of thoughts. Drag a label to move it along the strip.
 
 While one label is selected, the thoughts you add get that label. Click the × on it in the text field to save a thought without it.
 
@@ -165,6 +165,7 @@ In the panel:
 | ⌘F | Search thoughts. Esc clears the search. |
 | ⌘L | Pick labels for the thought you're writing. |
 | ⌃Tab, ⌃⇧Tab | Show the next or previous label in the strip. |
+| ⇧⌘L | Filter by a label. |
 | ⌘Z, ⇧⌘Z | Undo or redo your last change: a delete, Clear done, done or not done, or a saved edit. Typing in a field counts too. |
 | Esc | One step per press: remove an attached image, clear `#` from search, go back to All, then hide the panel. |
 
@@ -177,6 +178,7 @@ With a thought selected:
 | Return | Edit the text. Return saves and Esc cancels. |
 | ⌘Return | Mark done, or mark not done. |
 | ⌘L | Add or remove labels. |
+| ⇧⌘L | Filter by a label. |
 | Space | Preview the thought. |
 | ⇧Space | Switch the preview between small and full size. |
 | ⌘C | Copy. |

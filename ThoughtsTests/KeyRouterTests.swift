@@ -305,7 +305,32 @@ enum KeyRouterCases {
       KeyRouterCase(
         name: "Command L in search does nothing", key: KeyEquivalent("l"), modifiers: .command,
         focus: .search, expected: nil),
+      KeyRouterCase(
+        name: "Command Return in the label menu picks more", key: .return, modifiers: .command,
+        focus: .labelMenu, overlay: .labelMenu, expected: .labelMenuToggle),
+    ] + filterKey
+
+  static let filterKey: [KeyRouterCase] =
+    [Focus.input, .search, .list].map { focus in
+      shiftCommandL("in \(focus) opens the label filter", focus, expected: .openLabelMenu)
+    } + [
+      shiftCommandL(
+        "in the label filter closes it", .labelMenu, .labelMenu, expected: .labelMenuClose),
+      shiftCommandL("over the hashtag popup does nothing", .input, .suggestions),
+      shiftCommandL("in an edit does nothing", .edit),
+      shiftCommandL("with the actions menu open does nothing", .menu, .menu),
+      shiftCommandL("with the label picker open does nothing", .picker, .picker),
+      shiftCommandL("with the name field open does nothing", .name, .name),
     ]
+
+  private static func shiftCommandL(
+    _ name: String, _ focus: Focus, _ overlay: PanelOverlay = .none,
+    expected: KeyCommand? = nil
+  ) -> KeyRouterCase {
+    KeyRouterCase(
+      name: "Shift Command L \(name)", key: KeyEquivalent("l"), modifiers: [.command, .shift],
+      focus: focus, overlay: overlay, expected: expected)
+  }
 
   static let openMenu: [KeyRouterCase] = [Focus.search, .list, .input, .edit].flatMap { focus in
     [

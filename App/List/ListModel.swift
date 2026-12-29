@@ -358,7 +358,8 @@ final class ListModel {
   }
 
   var menuItems: [ActionItem] {
-    let labels = LabelMenu(selected: strip.selected.count == 1 ? strip.selected[0] : nil)
+    let labels = LabelMenu(
+      selected: strip.selected.count == 1 ? strip.selected[0] : nil, canFilter: strip.isShown)
     return ActionCatalog.filter(
       ActionCatalog.items(for: selectedEntries, labels: labels), by: menuQuery)
   }
@@ -660,8 +661,14 @@ final class ListModel {
     case .labelMenuMove(let delta):
       labelMenu?.moveHighlight(delta)
       return
+    case .openLabelMenu:
+      openLabelMenu()
+      return
     case .labelMenuPick:
       if let name = labelMenu?.highlightedName { pickLabel(name, .click) }
+      return
+    case .labelMenuToggle:
+      if let name = labelMenu?.highlightedName { pickLabel(name, .command) }
       return
     case .labelMenuClose:
       closeLabelMenu()

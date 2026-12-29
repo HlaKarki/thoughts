@@ -522,11 +522,15 @@ struct LabelManagementTests {
 
   @Test func menuItemsCarryTheSelectedLabelOnlyWhenThereIsOne() {
     let thought = ActionCatalogTests.thought()
-    let own: (ActionItem) -> Bool = { ["newLabel", "renameLabel", "deleteLabel"].contains($0.id) }
-    let one = ActionCatalog.items(for: [thought], labels: LabelMenu(selected: "agent"))
+    let own: (ActionItem) -> Bool = {
+      ["filterByLabel", "newLabel", "renameLabel", "deleteLabel"].contains($0.id)
+    }
+    let one = ActionCatalog.items(
+      for: [thought], labels: LabelMenu(selected: "agent", canFilter: true))
     #expect(
       one.filter(own).map(\.title) == [
-        "New label…", "Rename \u{201C}agent\u{201D}…", "Delete \u{201C}agent\u{201D}",
+        "Filter by label…", "New label…", "Rename \u{201C}agent\u{201D}…",
+        "Delete \u{201C}agent\u{201D}",
       ])
     #expect(one.last?.id == "delete")
     let none = ActionCatalog.items(for: [thought], labels: LabelMenu(selected: nil))

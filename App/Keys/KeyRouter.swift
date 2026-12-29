@@ -24,6 +24,9 @@ enum KeyRouter {
     {
       return .focusSearch
     }
+    if press.key == KeyEquivalent("l"), modifiers == [.command, .shift] {
+      return labelFilter(focus: focus, overlay: overlay)
+    }
     switch focus {
     case .input:
       return input(press, inputIsEmpty: inputIsEmpty, suggesting: overlay == .suggestions)
@@ -44,6 +47,15 @@ enum KeyRouter {
     case .name: .name
     case .labelMenu: .labelMenu
     default: focus
+    }
+  }
+
+  private static func labelFilter(focus: Focus, overlay: PanelOverlay) -> KeyCommand? {
+    switch focus {
+    case .labelMenu: .labelMenuClose
+    case .input where overlay == .suggestions: nil
+    case .input, .search, .list: .openLabelMenu
+    default: nil
     }
   }
 
@@ -126,6 +138,7 @@ enum KeyRouter {
     case (.upArrow, []): .labelMenuMove(-1)
     case (.downArrow, []): .labelMenuMove(1)
     case (.return, []): .labelMenuPick
+    case (.return, .command): .labelMenuToggle
     case (.tab, []), (.tab, .shift): .ignore
     default: nil
     }

@@ -64,7 +64,9 @@ enum KeyCommand: Equatable {
   case pickerToggle
   case pickerClose
   case labelMenuMove(Int)
+  case openLabelMenu
   case labelMenuPick
+  case labelMenuToggle
   case labelMenuClose
   case newLabel
   case renameLabel(String)

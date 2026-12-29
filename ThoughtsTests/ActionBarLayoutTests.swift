@@ -18,6 +18,7 @@ struct ActionBarLayoutTests {
     var hasAttachment = false
     var hashtagInSearch = false
     var labelSelected = false
+    var hasLabels = false
     var testDescription: String { name }
   }
 
@@ -55,7 +56,29 @@ struct ActionBarLayoutTests {
       hints: [["Pick", "↵"], ["Pick more", "⌘↵"], ["Close", "esc"]]),
     Case(
       name: "label menu", focus: .labelMenu, hasEntries: true, inputIsEmpty: true, width: 360,
-      hints: [["Pick", "↵"], ["Move", "↑↓"], ["Close", "esc"]]),
+      hints: [["Pick", "↵"], ["Pick more", "⌘↵"], ["Close", "esc"]]),
+    Case(
+      name: "empty input with labels", focus: .input, hasEntries: true, inputIsEmpty: true,
+      width: 360,
+      hints: [["Select", "↑"], ["Filter", "⇧⌘L"], ["Search", "⌘F"], ["Hide", "esc"]],
+      hasLabels: true),
+    Case(
+      name: "empty input with a label selected", focus: .input, hasEntries: true,
+      inputIsEmpty: true, width: 360,
+      hints: [["Select", "↑"], ["Filter", "⇧⌘L"], ["Search", "⌘F"], ["All", "esc"]],
+      labelSelected: true, hasLabels: true),
+    Case(
+      name: "empty input under a label with no thoughts", focus: .input, hasEntries: false,
+      inputIsEmpty: true, width: 360, hints: [["Filter", "⇧⌘L"], ["All", "esc"]],
+      labelSelected: true, hasLabels: true),
+    Case(
+      name: "typed input with labels", focus: .input, hasEntries: true, inputIsEmpty: false,
+      width: 360, hints: [["Add", "↵"], ["Label", "⌘L"], ["Search", "⌘F"], ["Hide", "esc"]],
+      hasLabels: true),
+    Case(
+      name: "image attached with labels", focus: .input, hasEntries: true, inputIsEmpty: true,
+      width: 360, hints: [["Add", "↵"], ["Label", "⌘L"], ["Remove image", "esc"]],
+      hasAttachment: true, hasLabels: true),
     Case(
       name: "search", focus: .search, hasEntries: true, inputIsEmpty: true, width: 360,
       hints: [["Select", "↓"], ["Clear", "esc"]]),
@@ -99,7 +122,8 @@ struct ActionBarLayoutTests {
     let bar = ActionBar(
       focus: item.focus, hasEntries: item.hasEntries, inputIsEmpty: item.inputIsEmpty,
       hasAttachment: item.hasAttachment, suggestion: item.suggestion,
-      hashtagInSearch: item.hashtagInSearch, labelSelected: item.labelSelected)
+      hashtagInSearch: item.hashtagInSearch, labelSelected: item.labelSelected,
+      hasLabels: item.hasLabels)
     let actual = try Self.inkWidth(of: bar, width: item.width)
     let reference = HStack(spacing: CGFloat(Self.hintSpacing)) {
       ForEach(item.hints, id: \.self) { hint in
@@ -107,8 +131,9 @@ struct ActionBarLayoutTests {
       }
     }
     .padding(.horizontal, 4)
-    .frame(maxWidth: .infinity, alignment: .trailing)
-    let expected = try Self.inkWidth(of: reference, width: item.width)
+    #expect(NSHostingView(rootView: reference).fittingSize.width <= item.width - 24)
+    let aligned = reference.frame(maxWidth: .infinity, alignment: .trailing)
+    let expected = try Self.inkWidth(of: aligned, width: item.width)
     #expect(abs(actual - expected) <= 2, "bar \(actual) px, reference \(expected) px")
   }
 

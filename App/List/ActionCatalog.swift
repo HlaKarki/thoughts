@@ -11,6 +11,7 @@ struct ActionItem: Identifiable, Equatable {
 
 struct LabelMenu: Equatable {
   var selected: String?
+  var canFilter = false
 }
 
 enum ActionCatalog {
@@ -27,6 +28,10 @@ enum ActionCatalog {
 
   private static func labelItems(_ labels: LabelMenu) -> [ActionItem] {
     var items = [item("newLabel", String(localized: "New label…"), "", .newLabel)]
+    if labels.canFilter {
+      items.insert(
+        item("filterByLabel", String(localized: "Filter by label…"), "⇧⌘L", .openLabelMenu), at: 0)
+    }
     if let name = labels.selected {
       items.append(
         item(

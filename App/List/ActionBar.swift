@@ -11,6 +11,7 @@ struct ActionBar: View {
   var suggestion = false
   var hashtagInSearch = false
   var labelSelected = false
+  var hasLabels = false
 
   var body: some View {
     ZStack(alignment: .trailing) {
@@ -68,14 +69,9 @@ struct ActionBar: View {
       ]
     case .menu:
       return [Hint(label: "Run", key: "↵"), Hint(label: "Close", key: "esc")]
-    case .picker:
+    case .picker, .labelMenu:
       return [
         Hint(label: "Pick", key: "↵"), Hint(label: "Pick more", key: "⌘↵"),
-        Hint(label: "Close", key: "esc"),
-      ]
-    case .labelMenu:
-      return [
-        Hint(label: "Pick", key: "↵"), Hint(label: "Move", key: "↑↓"),
         Hint(label: "Close", key: "esc"),
       ]
     case .name:
@@ -113,7 +109,9 @@ struct ActionBar: View {
       } else {
         hints.append(Hint(label: "Add", key: "↵"))
       }
-      hints.append(Hint(label: "Label", key: "⌘L"))
+      hints.append(
+        inputIsEmpty && hasLabels
+          ? Hint(label: "Filter", key: "⇧⌘L") : Hint(label: "Label", key: "⌘L"))
       if hasEntries { hints.append(Hint(label: "Search", key: "⌘F")) }
       hints.append(Hint(label: escapeLabel, key: "esc"))
       return hints
