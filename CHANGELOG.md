@@ -2,6 +2,12 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## Unreleased
+
+### Fixed
+
+- The command that Settings copies for Claude Code adds Thoughts for every folder. It used to add it only for the folder you ran the command in.
+
 ## 1.6.0 (2026-12-29)
 
 ### Added

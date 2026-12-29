@@ -71,7 +71,8 @@ struct AgentSetup: Equatable, Sendable {
     let command = "-- \(quoted(path)) mcp"
     let bundle = MCPBundle(helper: helper, serverName: serverName, version: version)
     return [
-      AgentSetup(agent: .claudeCode, action: .copy("claude mcp add \(serverName) \(command)")),
+      AgentSetup(
+        agent: .claudeCode, action: .copy("claude mcp add --scope user \(serverName) \(command)")),
       AgentSetup(agent: .codex, action: .copy("codex mcp add \(serverName) \(command)")),
       AgentSetup(agent: .claudeDesktop, action: .install(bundle)),
       AgentSetup(agent: .cursor, action: .open(cursorLink(path: path, serverName: serverName))),

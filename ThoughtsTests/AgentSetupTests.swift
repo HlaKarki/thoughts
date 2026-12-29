@@ -50,7 +50,7 @@ struct AgentSetupTests {
     let helper = "'/Applications/Thoughts Dev.app/Contents/Helpers/thoughts'"
     #expect(
       try Self.text(Self.setup(.claudeCode, in: setups))
-        == "claude mcp add thoughts -- \(helper) mcp")
+        == "claude mcp add --scope user thoughts -- \(helper) mcp")
     #expect(
       try Self.text(Self.setup(.codex, in: setups)) == "codex mcp add thoughts -- \(helper) mcp")
     #expect(
@@ -202,7 +202,8 @@ struct AgentSetupTests {
     let setups = AgentSetup.setups(
       helper: Self.spaced, serverName: "thoughts-dev", version: "1.4.0")
     #expect(
-      try Self.text(Self.setup(.claudeCode, in: setups)).hasPrefix("claude mcp add thoughts-dev "))
+      try Self.text(Self.setup(.claudeCode, in: setups)).hasPrefix(
+        "claude mcp add --scope user thoughts-dev "))
     let command = CommandLineLink.command(helper: Self.spaced, commandName: "thoughts-dev")
     #expect(command.hasSuffix("/usr/local/bin/thoughts-dev'"))
   }
@@ -255,7 +256,7 @@ struct AgentSetupTests {
     let setups = AgentSetup.setups(helper: helper, serverName: "thoughts", version: "1.4.0")
     #expect(
       setups.first.flatMap { try? Self.text($0) }
-        == "claude mcp add thoughts -- '/tmp/O'\\''Brien/Thoughts.app/Contents/Helpers/thoughts' mcp"
+        == "claude mcp add --scope user thoughts -- '/tmp/O'\\''Brien/Thoughts.app/Contents/Helpers/thoughts' mcp"
     )
   }
 
