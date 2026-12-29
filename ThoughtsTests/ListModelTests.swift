@@ -87,6 +87,30 @@ struct ListModelTests {
     #expect(fixture.model.feedback?.text == "The folder is unavailable")
   }
 
+  @Test(arguments: [true, false])
+  func aHeldSearchRowThatStoppedMatchingTakesTheSelectionWhenItLeaves(_ editing: Bool) throws {
+    let fixture = try ListFixture()
+    let rows = try ["foo one", "foo two", "foo three"].enumerated().map { offset, text in
+      try fixture.addText(text, daysAgo: Double(3 - offset))
+    }
+    try fixture.reload()
+    let model = fixture.model
+    let names = rows.map { $0.file.lastPathComponent }
+    model.query = "foo"
+    model.select(names[1], extend: false)
+    model.perform(editing ? .edit : .openLabels)
+    let saved = try fixture.store.setText("two", of: rows[1].id, expected: rows[1].version)
+    try fixture.deliver()
+    #expect(model.visible.map(\.fileName) == names)
+    if editing {
+      model.finishEdit(.saved(saved), for: names[1])
+    } else {
+      model.perform(.pickerClose)
+    }
+    #expect(model.visible.map(\.fileName) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+  }
+
   @Test func actionsMenuFiltersRunsAndHandsTheCommandOn() throws {
     let fixture = try ListFixture()
     let thought = try fixture.addText("one", daysAgo: 1)

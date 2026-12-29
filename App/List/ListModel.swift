@@ -245,18 +245,21 @@ final class ListModel {
     return Set(entries.filter { !passesFilter($0, keeping: kept) }.map(\.fileName))
   }
 
-  private var filteredOut: Set<String> {
-    guard matches != nil, !SearchQuery(searchText).filters.labels.isEmpty else { return offStrip }
+  private func filteredOut(held: Set<String>) -> Set<String> {
+    let byLabel = !SearchQuery(searchText).filters.labels.isEmpty
     let kept = keptRows
-    return offStrip.union(
-      entries.filter { !passesSearch($0, keeping: kept) }.map(\.fileName))
+    let missed = entries.filter {
+      (byLabel || held.contains($0.fileName)) && !passesSearch($0, keeping: kept)
+    }
+    return offStrip.union(missed.map(\.fileName))
   }
 
   func movingSelectionOffFilteredRows(_ change: () -> Void) {
     guard !selection.isEmpty else { return change() }
     let before = visible.map(\.fileName)
+    let held = keptRows
     change()
-    let gone = filteredOut.intersection(before).intersection(selection)
+    let gone = filteredOut(held: held).intersection(before).intersection(selection)
     guard !gone.isEmpty else { return }
     let stillSelected = selection.filter { !gone.contains($0) }
     guard stillSelected.isEmpty, focus == .list else {
