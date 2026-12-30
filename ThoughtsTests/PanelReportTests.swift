@@ -52,6 +52,29 @@ struct PanelReportTests {
     }
   }
 
+  @Test(arguments: [
+    (["work", "home", "idea"], false),
+    (["errands", "reading list", "weekend", "work", "home projects", "ideas", "travel"], true),
+  ])
+  func theLabelMenuHangsFromAllUnlessSomeLabelsAreOutOfView(_ labels: [String], _ hidden: Bool)
+    async throws
+  {
+    try await PanelHarness.run { harness in
+      try harness.fixture.addText("one", daysAgo: 1, tags: labels)
+      try harness.fixture.reload()
+      try await harness.show()
+      await harness.press(.character("l"), [.command, .shift])
+      let field = try #require(harness.field(LabelMenuTextField.self))
+      let frame = field.convert(field.bounds, to: harness.hosting)
+      let half = harness.hosting.bounds.midX
+      if hidden {
+        #expect(frame.maxX > half * 1.8, "the menu left the +N button")
+      } else {
+        #expect(frame.minX < half * 0.4, "the menu is not under All")
+      }
+    }
+  }
+
   @Test func commandASelectsEveryThoughtInTheList() async throws {
     try await PanelHarness.run { harness in
       try harness.seed(["one", "two", "three"])

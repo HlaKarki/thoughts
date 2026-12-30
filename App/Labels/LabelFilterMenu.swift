@@ -12,7 +12,7 @@ struct LabelFilterMenu: View {
     let highlight = menu.highlight
     VStack(spacing: 6) {
       PopupSearchField(
-        text: $menu.query, placeholder: String(localized: "Find a label"),
+        text: $menu.query, placeholder: String(localized: "Filter by label"),
         isFocused: list.focus == .labelMenu, onFocus: { list.fieldDidTakeFocus(.labelMenu) },
         make: { LabelMenuTextField() }
       )

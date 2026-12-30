@@ -7,6 +7,7 @@ struct PanelRootView: View {
   var shared = SharedMenuItems(updates: UpdateMenuItem(), openSettings: nil, checkForUpdates: nil)
   @State private var inputBoxHeight = InputView.boxHeight
   @State private var stripBottom: CGFloat = 0
+  @State private var stripOverflows = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -97,12 +98,12 @@ struct PanelRootView: View {
   @ViewBuilder
   private var labelMenuLayer: some View {
     if let menu = list.labelMenu {
-      ZStack(alignment: .topTrailing) {
+      ZStack(alignment: stripOverflows ? .topTrailing : .topLeading) {
         Color.clear
           .contentShape(Rectangle())
           .onTapGesture { list.perform(.labelMenuClose) }
         LabelFilterMenu(list: list, menu: menu)
-          .padding(.trailing, Self.menuTrailingInset)
+          .padding(.horizontal, Self.labelMenuInset)
           .padding(.top, stripBottom + Self.labelMenuGap)
       }
       .transition(.opacity)
@@ -144,7 +145,7 @@ struct PanelRootView: View {
   }
 
   static let menuBottomInset: CGFloat = 74
-  static let menuTrailingInset: CGFloat = 12
+  static let labelMenuInset: CGFloat = 12
   static let labelMenuGap: CGFloat = 4
   static let space = "panel"
 
@@ -161,7 +162,7 @@ struct PanelRootView: View {
         strip: list.strip, onPick: { list.pick($0, $1) },
         onRename: { list.perform(.renameLabel($0)) },
         onDelete: { list.perform(.deleteLabel($0)) }, onOpenMenu: { list.openLabelMenu() },
-        isMenuOpen: list.isLabelMenuOpen
+        isMenuOpen: list.isLabelMenuOpen, onOverflow: { stripOverflows = $0 }
       )
       .onGeometryChange(for: CGFloat.self) {
         $0.frame(in: .named(Self.space)).maxY
