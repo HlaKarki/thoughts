@@ -443,6 +443,53 @@ struct ListRevealTests {
     }
   }
 
+  @Test(arguments: [(27, 19), (32, 19), (40, 19), (40, 20), (60, 10)])
+  func aLongPasteKeepsTheEditOpenAndTheCaretInView(_ length: Int, _ position: Int) async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...20 {
+        try harness.fixture.addText("Thought number \(number)", daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in position...20 { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      let text = try Self.editor(harness)
+      text.insertText(Self.lines(length), replacementRange: text.selectedRange())
+      for _ in 1...3 { await Self.drawAFrame(harness) }
+      try #require(harness.list.editing != nil)
+      try Self.expectCaretInView(harness, "after the paste")
+      await harness.type("END")
+      await Self.drawAFrame(harness)
+      #expect(harness.list.editText.hasSuffix("END"))
+      try Self.expectCaretInView(harness, "after typing")
+    }
+  }
+
+  @Test func anEditThatOutgrowsTheListKeepsTheCaretAboveTheFade() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...20 {
+        try harness.fixture.addText(
+          number == 19 ? Self.lines(8) : "Thought number \(number)", daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in 1...2 { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      for line in 9...34 {
+        await Self.typeALine(harness)
+        try Self.expectCaretInView(harness, "after typing line \(line)")
+      }
+      for _ in 1...3 { await harness.press(.up) }
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after moving up")
+      for _ in 1...3 {
+        await harness.press(.down)
+        await Self.drawAFrame(harness)
+        try Self.expectCaretInView(harness, "after moving down")
+      }
+    }
+  }
+
   @Test func renamingTheActiveLabelLeavesTheListWhereItIs() async throws {
     try await PanelHarness.run { harness in
       for number in 1...40 {

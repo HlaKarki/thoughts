@@ -6,6 +6,7 @@ final class EditTextView: NSTextView {
   var onFocus: (() -> Void)?
   var scrollList: ((CGFloat) -> Void)?
   private var hasPlacedCaret = false
+  private var hasStayedHidden = false
 
   static let font = NSFont.systemFont(ofSize: 13)
   static let lineSpacing: CGFloat = 2
@@ -80,9 +81,34 @@ final class EditTextView: NSTextView {
     }
   }
 
+  override func setFrameSize(_ size: NSSize) {
+    let resized = size.height != frame.height
+    super.setFrameSize(size)
+    if resized { followCaret() }
+  }
+
+  private func followCaret() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let window, window.firstResponder === self, selectedRange().length == 0
+      else { return }
+      _ = scrollToVisible(caretLine)
+    }
+  }
+
+  private var caretLine: NSRect {
+    guard let layout = layoutManager else { return bounds }
+    let caret = selectedRange().location
+    let endsOnAnEmptyLine = layout.extraLineFragmentTextContainer != nil
+    guard layout.numberOfGlyphs > 0, caret < (string as NSString).length || !endsOnAnEmptyLine
+    else { return layout.extraLineFragmentRect }
+    let glyph = min(layout.glyphIndexForCharacter(at: caret), layout.numberOfGlyphs - 1)
+    return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+  }
+
   override func scrollToVisible(_ rect: NSRect) -> Bool {
     guard let scrollList, let scroller = enclosingScrollView, let content = scroller.documentView
     else { return super.scrollToVisible(rect) }
+    guard rect.minY < bounds.maxY else { return false }
     let shown = scroller.documentVisibleRect
     let wanted = convert(rect, to: content)
     let end = content.bounds.height - shown.height
@@ -99,6 +125,24 @@ final class EditTextView: NSTextView {
     return accepted
   }
 
+  override func resignFirstResponder() -> Bool {
+    if isHiddenOrHasHiddenAncestor, !hasStayedHidden { return false }
+    return super.resignFirstResponder()
+  }
+
+  override func viewDidHide() {
+    super.viewDidHide()
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      hasStayedHidden = isHiddenOrHasHiddenAncestor
+    }
+  }
+
+  override func viewDidUnhide() {
+    super.viewDidUnhide()
+    hasStayedHidden = false
+  }
+
   func claimFocus() {
     DispatchQueue.main.async { [weak self] in
       guard let self, let window, window.firstResponder !== self else { return }
@@ -113,7 +157,9 @@ final class EditTextView: NSTextView {
       insertText("\n", replacementRange: selectedRange())
       return
     }
+    let caret = selectedRange()
     super.keyDown(with: event)
+    if selectedRange() != caret { followCaret() }
   }
 }
 
