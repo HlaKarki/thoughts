@@ -18,7 +18,8 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Fixed
 
 - The thought you reach with the arrow keys is no longer hidden under the fade at the bottom of the list. The same goes for the lists of labels.
-- Changing the filter no longer leaves a hidden thought selected.
+- Changing the filter or the search no longer leaves a hidden thought selected, and a thought that stays selected stays in view.
+- ⌘Z and ⇧⌘Z say so when the filter hides the thought they changed.
 - The command that Settings copies for Claude Code adds Thoughts for every folder. It used to add it only for the folder you ran the command in.
 
 ## 1.6.0 (2026-12-29)
