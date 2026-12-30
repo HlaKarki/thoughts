@@ -191,7 +191,6 @@ final class AppState {
       case .suggestMove(let delta): input.moveHighlight(delta)
       case .suggestPick: input.pickSuggestion(input.highlight)
       case .suggestClose: input.closeSuggestion()
-      case .type(let text): input.text += text
       default: break
       }
       actions.perform(command)

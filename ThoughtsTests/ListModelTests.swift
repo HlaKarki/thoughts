@@ -382,11 +382,11 @@ struct ListModelTests {
     model.onCommand = { forwarded.append($0) }
     model.select(seed.newest, extend: false)
     model.perform(.preview)
-    model.perform(.type("x"))
+    model.perform(.type)
     #expect(model.focus == .input)
     #expect(model.selection.isEmpty)
     #expect(!model.isPreviewing)
-    #expect(forwarded == [.type("x")])
+    #expect(forwarded.isEmpty)
     #expect(model.query.isEmpty)
   }
 
@@ -397,10 +397,10 @@ struct ListModelTests {
     model.onCommand = { forwarded.append($0) }
     model.query = "t"
     model.select(model.visible.map(\.fileName)[0], extend: false)
-    model.perform(.type("w"))
+    model.perform(.type)
     #expect(model.focus == .search)
     #expect(model.selection.isEmpty)
-    #expect(model.query == "tw")
+    #expect(model.query == "t")
     #expect(forwarded.isEmpty)
   }
 

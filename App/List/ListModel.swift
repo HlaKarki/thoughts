@@ -595,15 +595,10 @@ final class ListModel {
       }
       focus = .list
       moveSelection(by: delta, extend: false)
-    case .type(let text):
+    case .type:
       selection = []
-      if query.isEmpty {
-        focus = .input
-      } else {
-        focus = .search
-        query += text
-        return
-      }
+      focus = query.isEmpty ? .input : .search
+      return
     case .extend(let delta):
       moveSelection(by: delta, extend: true)
     case .selectNewest:

@@ -345,7 +345,7 @@ struct StandardKeysTests {
   @Test func thePanelClaimsOnlyTheKeysThatBelongToTheFrontAppAndComma() throws {
     @MainActor func standard(_ key: String, _ flags: NSEvent.ModifierFlags) throws -> StandardKey? {
       ThoughtsPanel.standardKey(
-        for: try PanelKeyEquivalentTests.event(key, flags, code: 0, window: 0))
+        for: try PanelKeyEquivalentTests.event(key, flags, window: 0))
     }
     #expect(try standard(",", .command) == .openSettings)
     #expect(try standard(",", [.command, .shift]) == nil)

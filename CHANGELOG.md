@@ -17,6 +17,8 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 
 ### Fixed
 
+- The ⌘ shortcuts in the panel work while a keyboard without Latin letters is on, such as Korean or Russian.
+- When you start typing with a thought selected, the first letter goes through your keyboard's input method, so Korean syllables and accents like é come out whole. Fast typing no longer loses the second letter.
 - The thought you reach with the arrow keys is no longer hidden under the fade at the bottom of the list. The same goes for the lists of labels.
 - A long thought you are editing scrolls inside its box, and the whole box stays on screen.
 - Changing the filter or the search no longer leaves a hidden thought selected, and a thought that stays selected stays in view.

@@ -182,21 +182,17 @@ enum KeyRouter {
     case (KeyEquivalent("r"), .command): .showInFinder
     case (KeyEquivalent("k"), .command): .actionsMenu
     case (KeyEquivalent("l"), .command): .openLabels
-    default: typed(press).map(KeyCommand.type)
+    default: isTyping(press) ? .type : nil
     }
   }
 
-  private static func typed(_ press: KeyStroke) -> String? {
-    guard press.modifiers.isDisjoint(with: [.command, .control]) else { return nil }
-    let scalars = press.characters.unicodeScalars
-    guard !scalars.isEmpty, scalars.allSatisfy(isPrintable) else { return nil }
-    return press.characters
-  }
-
-  private static func isPrintable(_ scalar: Unicode.Scalar) -> Bool {
+  private static func isTyping(_ press: KeyStroke) -> Bool {
     let functionKeys: ClosedRange<UInt32> = 0xF700...0xF8FF
-    return !CharacterSet.controlCharacters.contains(scalar)
-      && !CharacterSet.whitespacesAndNewlines.contains(scalar)
-      && !functionKeys.contains(scalar.value)
+    let text = press.characters
+    return press.modifiers.isDisjoint(with: [.command, .control])
+      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && text.unicodeScalars.allSatisfy {
+        !CharacterSet.controlCharacters.contains($0) && !functionKeys.contains($0.value)
+      }
   }
 }

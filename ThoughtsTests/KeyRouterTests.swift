@@ -122,19 +122,25 @@ enum KeyRouterCases {
       expected: nil),
     KeyRouterCase(
       name: "A letter types into the input", key: KeyEquivalent("a"), focus: .list,
-      characters: "a", expected: .type("a")),
+      characters: "a", expected: .type),
     KeyRouterCase(
       name: "Shift keeps the case of a typed letter", key: KeyEquivalent("a"),
-      modifiers: .shift, focus: .list, characters: "A", expected: .type("A")),
+      modifiers: .shift, focus: .list, characters: "A", expected: .type),
     KeyRouterCase(
       name: "Option types the glyph it makes", key: KeyEquivalent("a"), modifiers: .option,
-      focus: .list, characters: "å", expected: .type("å")),
+      focus: .list, characters: "å", expected: .type),
+    KeyRouterCase(
+      name: "An accent that reads as a space and a mark types", key: KeyEquivalent("s"),
+      modifiers: [.option, .shift], focus: .list, characters: "\u{A0}\u{311}", expected: .type),
+    KeyRouterCase(
+      name: "Option Space does not type", key: .space, modifiers: .option, focus: .list,
+      characters: "\u{A0}", expected: nil),
     KeyRouterCase(
       name: "A digit types", key: KeyEquivalent("1"), focus: .list, characters: "1",
-      expected: .type("1")),
+      expected: .type),
     KeyRouterCase(
       name: "Shift and a symbol types the symbol", key: KeyEquivalent("1"), modifiers: .shift,
-      focus: .list, characters: "!", expected: .type("!")),
+      focus: .list, characters: "!", expected: .type),
     KeyRouterCase(
       name: "Command with a free letter does not type", key: KeyEquivalent("j"),
       modifiers: .command, focus: .list, characters: "j", expected: nil),
@@ -409,6 +415,10 @@ struct KeyRouterTests {
     #expect(up == KeyStroke(key: .upArrow, modifiers: [], characters: "\u{F700}"))
     let enter = try #require(KeyStroke(event: event(76, "\u{3}", [.numericPad])))
     #expect(enter == KeyStroke(key: .return, modifiers: [], characters: "\u{3}"))
+    let clear = try #require(KeyStroke(event: event(71, "\u{F739}", [.numericPad])))
+    #expect(clear.key != .escape)
+    let accent = try #require(KeyStroke(event: event(14, "", [.option])))
+    #expect(accent.characters == "\u{B4}")
     let backTab = try #require(KeyStroke(event: event(48, "\u{19}", [.shift])))
     #expect(backTab == KeyStroke(key: .tab, modifiers: .shift, characters: "\u{19}"))
   }

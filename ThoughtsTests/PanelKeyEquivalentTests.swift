@@ -16,6 +16,11 @@ struct PanelKeyEquivalentTests {
         isARepeat: false, keyCode: code))
   }
 
+  static func event(_ key: String, _ flags: NSEvent.ModifierFlags, window: Int) throws -> NSEvent {
+    let code = try #require(key.first.flatMap { PanelHarness.Key.character($0).code })
+    return try event(key, flags, code: code, window: window)
+  }
+
   @Test func commandVInTheInputReachesThePasteHandler() throws {
     let rig = try InputFocusTests.rig()
     let board = Throwaway.pasteboard()
@@ -51,7 +56,7 @@ struct PanelKeyEquivalentTests {
 
   @Test func theEditKeysMapToTheStandardActions() throws {
     func action(_ key: String, _ flags: NSEvent.ModifierFlags) throws -> Selector? {
-      ThoughtsPanel.editAction(for: try Self.event(key, flags, code: 0, window: 0))
+      ThoughtsPanel.editAction(for: try Self.event(key, flags, window: 0))
     }
     #expect(try action("x", .command) == Selector(("cut:")))
     #expect(try action("c", .command) == Selector(("copy:")))
@@ -66,7 +71,7 @@ struct PanelKeyEquivalentTests {
 
   @Test func theEditKeysIgnoreCapsLockAndTheKeypadAndFunctionFlags() throws {
     func action(_ key: String, _ flags: NSEvent.ModifierFlags) throws -> Selector? {
-      ThoughtsPanel.editAction(for: try Self.event(key, flags, code: 0, window: 0))
+      ThoughtsPanel.editAction(for: try Self.event(key, flags, window: 0))
     }
     for extra: NSEvent.ModifierFlags in [.capsLock, .numericPad, .function] {
       #expect(try action("v", [.command, extra]) == Selector(("paste:")))

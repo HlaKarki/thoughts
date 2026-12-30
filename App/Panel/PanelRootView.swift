@@ -32,9 +32,10 @@ struct PanelRootView: View {
             inputIsEmpty: input.text.isEmpty, hasAttachment: input.attachment != nil,
             labelIsSelected: !list.strip.selected.isEmpty,
             hashtagIsActive: list.strip.hashPrefix != nil)
-        else { return false }
+        else { return .ignored }
         list.perform(command)
-        return true
+        guard command == .type else { return .handled }
+        return .typed(in: list.focus == .search ? SearchTextField.self : InputTextField.self)
       }
     }
     .animation(.easeOut(duration: PanelController.duration), value: list.isMenuOpen)

@@ -81,53 +81,19 @@ struct InputFocusTests {
   }
 
   @Test func typingFromTheListAppendsToTheInputAtTheCaret() async throws {
-    let rig = try Self.rig()
-    let model = rig.fixture.model
-    let input = rig.fixture.input
-    model.onCommand = { command in
-      if case .type(let text) = command { input.text += text }
+    try await PanelHarness.run { harness in
+      try harness.seed(["one"])
+      try await harness.show()
+      harness.input.text = "ab"
+      harness.list.perform(.selectNewest)
+      await harness.settle()
+      #expect(harness.panel.firstResponder === harness.panel)
+      await harness.type("cd")
+      let editor = try #require(harness.inputField?.currentEditor())
+      #expect(harness.panel.firstResponder === editor)
+      #expect(harness.input.text == "abcd")
+      #expect(editor.string == "abcd")
+      #expect(editor.selectedRange == NSRange(location: 4, length: 0))
     }
-    input.text = "ab"
-    #expect(rig.panel.makeFirstResponder(rig.field))
-    model.focus = .list
-    await Self.settle()
-    model.perform(.type("c"))
-    await Self.settle()
-    let editor = try #require(rig.field.currentEditor())
-    #expect(rig.panel.firstResponder === editor)
-    #expect(editor.string == "abc")
-    #expect(editor.selectedRange == NSRange(location: 3, length: 0))
-    rig.panel.makeFirstResponder(nil)
-  }
-
-  @Test func typingFromTheListAppendsToTheSearchAtTheCaret() async throws {
-    let rig = try Self.rig()
-    let model = rig.fixture.model
-    model.query = "stag"
-    model.focus = .list
-    await Self.settle()
-    model.perform(.type("i"))
-    await Self.settle()
-    let editor = try #require(rig.panel.firstResponder as? NSTextView)
-    #expect(editor.string == "stagi")
-    #expect(editor.selectedRange == NSRange(location: 5, length: 0))
-    rig.panel.makeFirstResponder(nil)
-  }
-
-  @Test func twoKeysTypedFromTheListBackToBackBothLandInTheSearch() async throws {
-    let rig = try Self.rig()
-    let model = rig.fixture.model
-    model.query = "stag"
-    model.focus = .list
-    await Self.settle()
-    model.perform(.type("i"))
-    Self.pump()
-    rig.hosting.layoutSubtreeIfNeeded()
-    let editor = try #require(rig.panel.firstResponder as? NSTextView)
-    #expect(editor.selectedRange == NSRange(location: 5, length: 0))
-    editor.insertText("n", replacementRange: editor.selectedRange)
-    #expect(model.query == "stagin")
-    #expect(editor.selectedRange == NSRange(location: 6, length: 0))
-    rig.panel.makeFirstResponder(nil)
   }
 }

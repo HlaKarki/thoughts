@@ -49,7 +49,7 @@ enum KeyCommand: Equatable {
   case clearDone
   case actionsMenu
   case backToInput
-  case type(String)
+  case type
   case menuMove(Int)
   case menuRun
   case menuClose

@@ -365,7 +365,7 @@ struct ActionFeedbackTests {
     let fixture = rig.fixture
     await fixture.input.submit()
     #expect(fixture.model.feedback?.text == "Type a thought first")
-    fixture.model.perform(.type("x"))
+    fixture.model.perform(.type)
     let board = Throwaway.pasteboard()
     board.clearContents()
     #expect(!fixture.input.drop(board))
