@@ -175,6 +175,46 @@ struct ListModelTests {
     }
   }
 
+  enum SearchChange: CaseIterable { case chip, lateResults }
+
+  @Test(arguments: SearchChange.allCases)
+  func aSearchThatEndsUnderTheListHandsOverTheSelection(_ change: SearchChange) throws {
+    let fixture = try ListFixture()
+    let names = try [("first", "prompt"), ("second", "project"), ("third", "prompt")]
+      .enumerated().map { offset, row in
+        try fixture.addText(row.0, daysAgo: Double(3 - offset), tags: [row.1])
+          .file.lastPathComponent
+      }
+    try fixture.reload()
+    let model = fixture.model
+    if change == .chip { model.query = "#pro" }
+    model.select(names[1], extend: false)
+    switch change {
+    case .chip: model.pick("prompt", .click)
+    case .lateResults: model.query = "label:prompt"
+    }
+    #expect(model.visible.map(\.fileName) == [names[0], names[2]])
+    #expect(model.selection == [names[0]])
+    #expect(model.focus == .list)
+  }
+
+  @Test func anOutsideChangeMovesTheSelectionWithoutScrolling() throws {
+    let fixture = try ListFixture()
+    let rows = try ["one", "two", "three"].enumerated().map { offset, text in
+      try fixture.addText(text, daysAgo: Double(3 - offset), tags: ["work"])
+    }
+    try fixture.reload()
+    let model = fixture.model
+    model.strip.select("work")
+    model.perform(.selectNewest)
+    model.perform(.move(-1))
+    #expect(model.followsCursor)
+    try fixture.retag(rows[1], to: [])
+    try fixture.deliver()
+    #expect(model.selection == [rows[0].file.lastPathComponent])
+    #expect(!model.followsCursor)
+  }
+
   @Test(arguments: [false, true])
   func theMenuOpenedFromTheListLeavesAShownRowSelected(_ keepsOpen: Bool) throws {
     let (fixture, names) = try Self.twoLabels()

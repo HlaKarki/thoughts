@@ -261,11 +261,12 @@ final class ListModel {
       entries.filter { !passesSearch($0, keeping: kept) }.map(\.fileName))
   }
 
-  func movingSelectionOffFilteredRows(_ change: () -> Void) {
+  func movingSelectionOffFilteredRows(scrolls: Bool = true, _ change: () -> Void) {
     guard !selection.isEmpty else { return change() }
     let before = visible.map(\.fileName)
     change()
-    moveSelection(off: filteredOut.intersection(before).intersection(selection))
+    moveSelection(
+      off: filteredOut.intersection(before).intersection(selection), scrolls: scrolls)
   }
 
   private func leaveHiddenRows() {
@@ -273,7 +274,7 @@ final class ListModel {
     moveSelection(off: Set(selection).subtracting(visible.map(\.fileName)))
   }
 
-  private func moveSelection(off gone: Set<String>) {
+  private func moveSelection(off gone: Set<String>, scrolls: Bool = true) {
     guard labelMenu == nil, !gone.isEmpty else { return }
     let stillSelected = selection.filter { !gone.contains($0) }
     let shown = visible.map(\.fileName)
@@ -287,7 +288,9 @@ final class ListModel {
     let next =
       Self.neighbor(of: gone, in: entries.map(\.fileName), where: Set(shown).contains)
       ?? shown.first
+    holdsScroll = !scrolls
     selection = next.map { [$0] } ?? []
+    holdsScroll = false
     if next == nil {
       keepsFeedback = true
       focus = .input
@@ -475,7 +478,7 @@ final class ListModel {
   func load() {
     do {
       let fresh = try index.entries(includeCleared: true)
-      movingSelectionOffFilteredRows {
+      movingSelectionOffFilteredRows(scrolls: false) {
         entries = fresh
         strip.refresh(from: entries)
         settlePending()
@@ -898,6 +901,7 @@ final class ListModel {
 
   private func runSearch() {
     refreshMatches()
+    leaveHiddenRows()
     pruneSelection()
   }
 
