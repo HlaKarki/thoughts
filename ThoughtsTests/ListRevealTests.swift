@@ -412,6 +412,77 @@ struct ListRevealTests {
     }
   }
 
+  static func seedRare(_ harness: PanelHarness) throws {
+    for number in 1...40 {
+      try harness.fixture.addText(
+        number == 3 ? "needle in the list" : "Thought number \(number)",
+        daysAgo: Double(41 - number), tags: number == 3 || number == 4 ? ["rare"] : [])
+    }
+    try harness.fixture.reload()
+  }
+
+  @Test(arguments: [false, true])
+  func theSelectedRowStaysInViewWhenTheFilterOrSearchChanges(_ clicked: Bool) async throws {
+    try await PanelHarness.run { harness in
+      try Self.seedRare(harness)
+      try await harness.show()
+      @MainActor func selectOldest(_ step: String) async throws {
+        let oldest = try #require(harness.list.visible.first?.fileName)
+        if clicked {
+          harness.list.select(oldest, extend: false)
+        } else {
+          harness.list.selection = [oldest]
+          harness.list.focus = .list
+        }
+        await Self.drawAFrame(harness)
+      }
+      @MainActor func expectKept(_ name: String, _ step: String) async throws {
+        await Self.drawAFrame(harness)
+        await Self.drawAFrame(harness)
+        #expect(harness.list.selection == [name], "\(step)")
+        try Self.expectReadable(harness, step)
+      }
+      harness.list.pick("rare", .click)
+      await Self.drawAFrame(harness)
+      try await selectOldest("under the label")
+      let third = try #require(harness.list.selection.last)
+      harness.list.pick(nil, .click)
+      try await expectKept(third, "after All")
+      harness.list.query = "needle"
+      try await expectKept(third, "after a search")
+      harness.list.query = ""
+      try await expectKept(third, "after clearing the search")
+    }
+  }
+
+  @Test func aFileChangeLeavesAListThatWasScrolledAwayWhereItIs() async throws {
+    try await PanelHarness.run { harness in
+      try Self.seedRare(harness)
+      try await harness.show()
+      harness.list.query = "label:rare"
+      await Self.drawAFrame(harness)
+      harness.list.query = ""
+      await Self.drawAFrame(harness)
+      for _ in 1...30 { await Self.arrowThenDraw(.up, in: harness) }
+      let chosen = try Self.selected(harness)
+      let list = try #require(harness.listScroller)
+      let bottom = try #require(list.documentView).bounds.height - list.contentSize.height
+      list.contentView.scroll(to: NSPoint(x: 0, y: bottom))
+      list.reflectScrolledClipView(list.contentView)
+      await Self.drawAFrame(harness)
+      let offset = list.documentVisibleRect.minY
+      #expect(offset == bottom, "the scroll did not hold")
+      let newest = try #require(harness.list.visible.last?.thought)
+      try harness.fixture.retag(newest, to: ["rare"])
+      try harness.fixture.deliver()
+      await Self.drawAFrame(harness)
+      #expect(harness.list.selection == [chosen.name])
+      #expect(
+        list.documentVisibleRect.maxY >= (list.documentView?.bounds.height ?? 0) - 1,
+        "a file change scrolled the list to \(list.documentVisibleRect.minY) from \(offset)")
+    }
+  }
+
   static func holdCommand(_ down: Bool, _ harness: PanelHarness) async throws {
     let event = try #require(
       NSEvent.keyEvent(

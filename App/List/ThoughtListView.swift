@@ -5,6 +5,7 @@ struct ThoughtListView: View {
   let model: ListModel
   @State private var position = ScrollPosition()
   @State private var kept = KeptRow()
+  @State private var filter = RowFilter()
 
   static let rowSpacing: CGFloat = 4
   static let fadeHeight: CGFloat = 24
@@ -53,6 +54,17 @@ struct ThoughtListView: View {
             bring(name, within: proxy.size.height, ends: ends, using: scroller)
           }
         }
+        .onChange(of: model.strip.activeNames, initial: true) {
+          filter.labels = model.strip.activeNames
+        }
+        .onChange(of: model.matches, initial: true) {
+          filter.search = model.searchText
+        }
+        .onChange(of: filter) {
+          if let name = model.selection.last {
+            bring(name, within: proxy.size.height, ends: ends, using: scroller)
+          }
+        }
       }
     }
   }
@@ -97,6 +109,7 @@ struct ThoughtListView: View {
     let name = entry.fileName
     let selected = model.selection.contains(name)
     let cursor = model.editing == nil && model.selection.last == name
+    let filter = filter
     let hovered = model.hoveredRow == name
     let time = timeLabel(for: entry)
     let editing = model.editing?.name == name
@@ -123,7 +136,7 @@ struct ThoughtListView: View {
       let frame = $0.frame(in: .named(RowHover.space))
       let key =
         editing || cursor
-        ? KeptRow.Key(name: name, editingHeight: editing ? frame.height : nil) : nil
+        ? KeptRow.Key(name: name, filter: filter, editingHeight: editing ? frame.height : nil) : nil
       return RowPlacement(frame: frame, key: key)
     } action: { placement in
       model.hover.place(name, at: placement.frame)

@@ -18,9 +18,15 @@ extension UnitPoint {
   }
 }
 
+struct RowFilter: Equatable {
+  var labels: [String] = []
+  var search = ""
+}
+
 final class KeptRow {
   struct Key: Equatable {
     let name: String
+    let filter: RowFilter
     let editingHeight: CGFloat?
   }
 
@@ -32,6 +38,7 @@ final class KeptRow {
 
   func isDue(_ key: Key, followsCursor: Bool) -> Bool {
     defer { seen = key }
+    if let seen, seen.filter != key.filter { return true }
     if let height = key.editingHeight {
       return key.name != seen?.name || height != seen?.editingHeight
     }
