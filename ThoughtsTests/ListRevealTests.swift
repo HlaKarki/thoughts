@@ -250,6 +250,10 @@ struct ListRevealTests {
       #expect(harness.list.editing?.name == grown.name)
       #expect(grown.frame.height > folded.frame.height + 40)
       try Self.expectReadable(harness, "after the edit began")
+      for line in 1...2 {
+        await Self.typeALine(harness)
+        try Self.expectEditRowClear(harness, "after typing line \(line)")
+      }
     }
   }
 
@@ -309,8 +313,103 @@ struct ListRevealTests {
     }
   }
 
+  static func editor(_ harness: PanelHarness) throws -> EditTextView {
+    try #require(PanelHarness.views(of: EditTextView.self, in: harness.hosting).first)
+  }
+
+  static func span(of rect: CGRect, in view: NSView, harness: PanelHarness) throws
+    -> ClosedRange<CGFloat>
+  {
+    let list = try #require(harness.listScroller)
+    let shown = list.convert(rect, from: view)
+    let top = list.isFlipped ? shown.minY : list.bounds.height - shown.maxY
+    return top...(top + shown.height)
+  }
+
+  static func expectCaretInView(_ harness: PanelHarness, _ step: String) throws {
+    let list = try #require(harness.listScroller)
+    let text = try editor(harness)
+    let screen = text.firstRect(forCharacterRange: text.selectedRange(), actualRange: nil)
+    let caret = text.convert(harness.panel.convertFromScreen(screen), from: nil)
+    let shown = try span(of: caret, in: text, harness: harness)
+    let limit = list.contentSize.height - (harness.isScrolledToBottom(list) ? 0 : fade)
+    #expect(shown.lowerBound >= -slack, "the caret starts at \(shown.lowerBound) \(step)")
+    #expect(
+      shown.upperBound <= limit + slack, "the caret ends at \(shown.upperBound) of \(limit) \(step)"
+    )
+  }
+
+  static func expectEditRowClear(_ harness: PanelHarness, _ step: String) throws {
+    let list = try #require(harness.listScroller)
+    let text = try editor(harness)
+    let written = try span(of: text.bounds, in: text, harness: harness)
+    let name = try #require(harness.list.editing?.name)
+    let row = try #require(harness.list.hover.frame(of: name))
+    let limit = list.contentSize.height - (name == harness.list.visible.last?.fileName ? 0 : fade)
+    #expect(row.maxY <= limit + slack, "the row ends at \(row.maxY) of \(limit) \(step)")
+    #expect(
+      written.upperBound <= limit + slack,
+      "the text ends at \(written.upperBound) of \(limit) \(step)")
+  }
+
+  static var fade: CGFloat { ThoughtListView.fadeHeight }
+
   static func lines(_ count: Int) -> String {
     (1...count).map { "line \($0) of a long thought" }.joined(separator: "\n")
+  }
+
+  static func typeALine(_ harness: PanelHarness) async {
+    await harness.press(.returnKey, .shift)
+    await harness.type("more")
+    await drawAFrame(harness)
+  }
+
+  @Test(arguments: [(9, 1), (14, 2)])
+  func anEditNearTheBottomEndsAboveTheFade(_ length: Int, _ newer: Int) async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...20 {
+        try harness.fixture.addText(
+          number == 20 - newer ? Self.lines(length) : "Thought number \(number)",
+          daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in 0...newer { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      try Self.expectEditRowClear(harness, "after the edit began")
+      try Self.expectCaretInView(harness, "after the edit began")
+      for line in 1...3 {
+        await Self.typeALine(harness)
+        try Self.expectEditRowClear(harness, "after typing line \(line)")
+        try Self.expectCaretInView(harness, "after typing line \(line)")
+      }
+    }
+  }
+
+  @Test func anEditTallerThanTheListKeepsTheCaretInView() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...20 {
+        try harness.fixture.addText(
+          number == 19 ? Self.lines(40) : "Thought number \(number)", daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in 1...2 { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      let list = try #require(harness.listScroller)
+      #expect(try Self.editor(harness).frame.height > list.contentSize.height)
+      try Self.expectCaretInView(harness, "after the edit began")
+      await Self.typeALine(harness)
+      try Self.expectCaretInView(harness, "after typing at the end")
+      for _ in 1...30 { await harness.press(.up) }
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after moving the caret up")
+      await Self.typeALine(harness)
+      try Self.expectCaretInView(harness, "after typing in the middle")
+      for _ in 1...30 { await harness.press(.down) }
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after moving the caret down")
+    }
   }
 
   static func holdCommand(_ down: Bool, _ harness: PanelHarness) async throws {

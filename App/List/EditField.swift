@@ -73,6 +73,24 @@ final class EditTextView: NSTextView {
       guard let self, let window = self.window else { return }
       window.makeFirstResponder(self)
       setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+      followCaret()
+    }
+  }
+
+  override func setFrameSize(_ size: NSSize) {
+    let resized = size.height != frame.height
+    super.setFrameSize(size)
+    if resized { followCaret() }
+  }
+
+  private func followCaret() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let window, window.firstResponder === self, selectedRange().length == 0
+      else { return }
+      let screen = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
+      var caret = convert(window.convertFromScreen(screen), from: nil)
+      caret.size.height += ThoughtListView.fadeHeight
+      scrollToVisible(caret)
     }
   }
 
@@ -97,6 +115,7 @@ final class EditTextView: NSTextView {
       return
     }
     super.keyDown(with: event)
+    followCaret()
   }
 }
 

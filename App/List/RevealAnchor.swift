@@ -21,7 +21,7 @@ extension UnitPoint {
 final class KeptRow {
   struct Key: Equatable {
     let name: String
-    let isEditing: Bool
+    let editingHeight: CGFloat?
   }
 
   private var seen: Key?
@@ -32,7 +32,9 @@ final class KeptRow {
 
   func isDue(_ key: Key, followsCursor: Bool) -> Bool {
     defer { seen = key }
-    if key.isEditing { return key != seen }
+    if let height = key.editingHeight {
+      return key.name != seen?.name || height != seen?.editingHeight
+    }
     return key.name != seen?.name && followsCursor
   }
 }

@@ -81,7 +81,8 @@ struct ThoughtListView: View {
     using scroller: ScrollViewProxy
   ) {
     let bottom = name == ends.last ? Self.bottomPadding : Self.fadeHeight
-    guard
+    let outgrown = model.editing?.name == name && row.height > height - bottom
+    guard !outgrown,
       let anchor = UnitPoint.revealing(
         row, in: height, clearingTop: name == ends.first ? Self.topPadding : 0, bottom: bottom)
     else { return }
@@ -122,7 +123,7 @@ struct ThoughtListView: View {
       let frame = $0.frame(in: .named(RowHover.space))
       let key =
         editing || cursor
-        ? KeptRow.Key(name: name, isEditing: editing) : nil
+        ? KeptRow.Key(name: name, editingHeight: editing ? frame.height : nil) : nil
       return RowPlacement(frame: frame, key: key)
     } action: { placement in
       model.hover.place(name, at: placement.frame)
