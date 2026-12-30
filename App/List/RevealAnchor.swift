@@ -30,24 +30,19 @@ final class KeptRow {
     let editingHeight: CGFloat?
   }
 
-  enum Change {
-    case arrived
-    case grew
-  }
-
   private var seen: Key?
 
   func forget() {
     seen = nil
   }
 
-  func change(to key: Key, followsCursor: Bool) -> Change? {
+  func needsReveal(_ key: Key, followsCursor: Bool) -> Bool {
     defer { seen = key }
-    if let seen, seen.filter != key.filter { return .arrived }
+    if let seen, seen.filter != key.filter { return true }
     if let height = key.editingHeight {
-      guard key.name == seen?.name, let before = seen?.editingHeight else { return .arrived }
-      return height == before ? nil : .grew
+      guard key.name == seen?.name, let before = seen?.editingHeight else { return true }
+      return height != before
     }
-    return key.name != seen?.name && followsCursor ? .arrived : nil
+    return key.name != seen?.name && followsCursor
   }
 }

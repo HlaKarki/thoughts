@@ -562,6 +562,65 @@ struct ListRevealTests {
     }
   }
 
+  @Test func aWrappedLongEditShowsTheCaretWhileYouTypeAndMove() async throws {
+    try await PanelHarness.run { harness in
+      let paragraph = String(repeating: "a long sentence that wraps in the panel ", count: 40)
+      for number in 1...20 {
+        try harness.fixture.addText(
+          number == 19 ? paragraph + "\n" + paragraph : "Thought number \(number)",
+          daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in 1...2 { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      let text = try Self.editor(harness)
+      try #require(text.frame.height > text.visibleRect.height)
+      try Self.expectCaretInView(harness, "after the edit began")
+      await harness.type("END")
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after typing at the end")
+      for _ in 1...12 { await harness.press(.up) }
+      await harness.type("MIDDLE")
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after typing in the middle")
+      let offset = text.visibleRect.minY
+      await Self.drawAFrame(harness)
+      #expect(text.visibleRect.minY == offset)
+    }
+  }
+
+  @Test(arguments: [(CGFloat(320), false), (CGFloat(600), true)])
+  func anEditWithAPictureFitsTheListAndDropsThePictureOnlyWhenItMust(
+    _ panelHeight: CGFloat, _ keepsPicture: Bool
+  ) async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...20 {
+        if number == 19 {
+          try harness.fixture.addScreenshot(note: Self.lines(30), daysAgo: 2)
+        } else {
+          try harness.fixture.addText("Thought number \(number)", daysAgo: Double(21 - number))
+        }
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      harness.panel.setContentSize(NSSize(width: PanelController.width, height: panelHeight))
+      await harness.settle("after resizing the panel")
+      for _ in 1...2 { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      let row = try Self.selected(harness)
+      let text = try Self.editor(harness).visibleRect.height
+      #expect(row.frame.minY >= -Self.slack, "the row starts at \(row.frame.minY)")
+      #expect(text >= 54)
+      #expect((row.frame.height - text > ThumbnailLoader.maxSize.height) == keepsPicture)
+      try Self.expectEditRowClear(harness, "after the edit began")
+      try Self.expectCaretInView(harness, "after the edit began")
+      await Self.typeALine(harness)
+      try Self.expectEditRowClear(harness, "after typing")
+      try Self.expectCaretInView(harness, "after typing")
+    }
+  }
+
   @Test func renamingTheActiveLabelLeavesTheListWhereItIs() async throws {
     try await PanelHarness.run { harness in
       for number in 1...40 {

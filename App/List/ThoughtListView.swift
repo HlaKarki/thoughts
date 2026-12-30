@@ -83,13 +83,25 @@ struct ThoughtListView: View {
         if let row = model.hover.frame(of: name), shows(name, within: height) {
           return settle(name, at: row, in: height, ends: ends, using: scroller)
         }
-        if attempt.isMultiple(of: 2) {
-          position.scrollTo(edge: .bottom)
-        } else {
-          scroller.scrollTo(name, anchor: .center)
-        }
+        let target = attempt == 1 ? name : nearestDrawnRow(to: name) ?? name
+        scroller.scrollTo(target, anchor: .center)
       }
     }
+  }
+
+  private func nearestDrawnRow(to name: String) -> String? {
+    var before: String?
+    var passed = false
+    for entry in model.visible {
+      if entry.fileName == name {
+        if before != nil { return before }
+        passed = true
+      } else if model.hover.frame(of: entry.fileName) != nil {
+        if passed { return entry.fileName }
+        before = entry.fileName
+      }
+    }
+    return nil
   }
 
   private func shows(_ name: String, within height: CGFloat) -> Bool {
@@ -150,7 +162,7 @@ struct ThoughtListView: View {
     } action: { placement in
       model.hover.place(name, at: placement.frame)
       guard let key = placement.key,
-        kept.change(to: key, followsCursor: model.followsCursor) != nil
+        kept.needsReveal(key, followsCursor: model.followsCursor)
       else { return }
       settle(name, at: placement.frame, in: height, ends: ends, using: scroller)
     }

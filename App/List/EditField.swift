@@ -4,6 +4,8 @@ import ThoughtsCore
 
 final class EditTextView: NSTextView {
   var onFocus: (() -> Void)?
+  private let measuringLayout = NSLayoutManager()
+  private let measuringContainer = NSTextContainer()
 
   static let font = NSFont.systemFont(ofSize: 13)
   static let lineSpacing: CGFloat = 2
@@ -14,6 +16,9 @@ final class EditTextView: NSTextView {
     let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
     storage.addLayoutManager(layout)
     layout.addTextContainer(container)
+    storage.addLayoutManager(measuringLayout)
+    measuringLayout.addTextContainer(measuringContainer)
+    measuringContainer.lineFragmentPadding = 0
     super.init(frame: .zero, textContainer: container)
     container.lineFragmentPadding = 0
     container.widthTracksTextView = true
@@ -56,11 +61,10 @@ final class EditTextView: NSTextView {
   }
 
   func height(fitting width: CGFloat) -> CGFloat {
-    guard let layout = layoutManager, let container = textContainer else { return 18 }
-    container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
-    layout.ensureLayout(for: container)
-    let used = layout.usedRect(for: container).height
-    let extra = layout.extraLineFragmentRect.maxY
+    measuringContainer.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+    measuringLayout.ensureLayout(for: measuringContainer)
+    let used = measuringLayout.usedRect(for: measuringContainer).height
+    let extra = measuringLayout.extraLineFragmentRect.maxY
     return max(ceil(max(used, extra)), 18)
   }
 
@@ -188,7 +192,7 @@ struct EditRow: View {
   var body: some View {
     RowFrame(time: time, selected: false) {
       VStack(alignment: .leading, spacing: 6) {
-        if let url = thought.imageFileURL { RowThumbnail(url: url) }
+        if let picture { RowThumbnail(url: picture) }
         EditField(
           text: $list.editText, isFocused: list.focus == .edit, maxHeight: fieldHeight,
           onFocus: { list.fieldDidTakeFocus(.edit) }
@@ -199,9 +203,20 @@ struct EditRow: View {
     .background { surface }
   }
 
+  private static let shortestField: CGFloat = 54
+
+  private var heightWithoutPicture: CGFloat { maxHeight - 18 }
+
+  private var heightBelowPicture: CGFloat {
+    heightWithoutPicture - ThumbnailLoader.maxSize.height - 6
+  }
+
+  private var picture: URL? {
+    heightBelowPicture >= Self.shortestField ? thought.imageFileURL : nil
+  }
+
   private var fieldHeight: CGFloat {
-    let picture = thought.imageFileURL == nil ? 0 : ThumbnailLoader.maxSize.height + 6
-    return max(maxHeight - 18 - picture, 54)
+    max(picture == nil ? heightWithoutPicture : heightBelowPicture, Self.shortestField)
   }
 
   private var surface: some View {
