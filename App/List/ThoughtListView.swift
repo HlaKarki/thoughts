@@ -12,6 +12,7 @@ struct ThoughtListView: View {
   private static let topPadding: CGFloat = 4
   private static let bottomPadding: CGFloat = 8
   private static let buildWait = Duration.milliseconds(50)
+  private static let restoreTries = 10
 
   var body: some View {
     let shown = model.visible
@@ -49,9 +50,11 @@ struct ThoughtListView: View {
             bring(name, within: proxy.size.height, ends: ends, using: scroller)
           }
         }
-        .onChange(of: model.editing?.name) {
-          if let name = model.editing?.name {
-            bring(name, within: proxy.size.height, ends: ends, using: scroller)
+        .onChange(of: model.editing?.name) { edited, editing in
+          if let editing {
+            bring(editing, within: proxy.size.height, ends: ends, using: scroller)
+          } else if let edited {
+            restore(after: edited, within: proxy.size.height, ends: ends, using: scroller)
           }
         }
         .onChange(of: model.strip.filterChanges, initial: true) {
@@ -80,6 +83,29 @@ struct ThoughtListView: View {
         settle(name, at: row, after: .arrived, in: height, ends: ends, using: scroller)
       } else {
         scroller.scrollTo(name, anchor: .center)
+      }
+    }
+  }
+
+  private func restore(
+    after edited: String, within height: CGFloat, ends: Ends, using scroller: ScrollViewProxy
+  ) {
+    Task {
+      for attempt in 1...Self.restoreTries {
+        try? await Task.sleep(for: Self.buildWait)
+        guard model.editing == nil else { return }
+        let name = model.selection.last ?? edited
+        if let row = model.hover.frame(of: name), shows(name, within: height) {
+          if name == edited {
+            settle(name, at: row, after: .arrived, in: height, ends: ends, using: scroller)
+          }
+          return
+        }
+        if attempt.isMultiple(of: 2) {
+          position.scrollTo(edge: .bottom)
+        } else {
+          scroller.scrollTo(name, anchor: .center)
+        }
       }
     }
   }

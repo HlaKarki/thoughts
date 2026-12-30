@@ -108,7 +108,7 @@ final class EditTextView: NSTextView {
   override func scrollToVisible(_ rect: NSRect) -> Bool {
     guard let scrollList, let scroller = enclosingScrollView, let content = scroller.documentView
     else { return super.scrollToVisible(rect) }
-    guard rect.minY < bounds.maxY else { return false }
+    guard rect.height > 0, rect.minY < bounds.maxY else { return false }
     let shown = scroller.documentVisibleRect
     let wanted = convert(rect, to: content)
     let end = content.bounds.height - shown.height

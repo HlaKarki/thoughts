@@ -490,6 +490,31 @@ struct ListRevealTests {
     }
   }
 
+  @Test(arguments: [(40, 0), (80, 12), (200, 20)], [PanelHarness.Key.escape, .returnKey])
+  func theListIsNeverBlankAfterATallEditEnds(_ shape: (Int, Int), _ key: PanelHarness.Key)
+    async throws
+  {
+    let (length, newer) = shape
+    try await PanelHarness.run { harness in
+      for number in 1...40 {
+        try harness.fixture.addText(
+          number == 40 - newer ? Self.lines(length) : "Thought number \(number)",
+          daysAgo: Double(41 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in 0...newer { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      await harness.type("more")
+      for _ in 1...2 { await Self.drawAFrame(harness) }
+      await Self.arrowThenDraw(key, in: harness)
+      await harness.actions.pending?.value
+      await Self.drawAFrame(harness)
+      #expect(harness.list.editing == nil)
+      try Self.expectReadable(harness, "after the edit ended")
+    }
+  }
+
   @Test func renamingTheActiveLabelLeavesTheListWhereItIs() async throws {
     try await PanelHarness.run { harness in
       for number in 1...40 {
