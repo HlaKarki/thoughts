@@ -57,14 +57,6 @@ final class Preferences {
     didSet { defaults.set(previewSize.rawValue, forKey: Key.previewSize) }
   }
 
-  var starAskOpenings: Int {
-    didSet { defaults.set(starAskOpenings, forKey: Key.starAskOpenings) }
-  }
-
-  var starAskAnswered: Bool {
-    didSet { defaults.set(starAskAnswered, forKey: Key.starAskAnswered) }
-  }
-
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     edge = defaults.string(forKey: Key.edge).flatMap(PanelEdge.init(rawValue:)) ?? .right
@@ -88,8 +80,6 @@ final class Preferences {
     }
     previewSize =
       defaults.string(forKey: Key.previewSize).flatMap(PreviewSize.init(rawValue:)) ?? .small
-    starAskOpenings = defaults.integer(forKey: Key.starAskOpenings)
-    starAskAnswered = defaults.bool(forKey: Key.starAskAnswered)
   }
 
   var captureMethod: CaptureMethod {
@@ -125,7 +115,5 @@ final class Preferences {
     static let showsMenuBarIcon = "showsMenuBarIcon"
     static let watchedFolders = "watchedFolders"
     static let previewSize = "previewSize"
-    static let starAskOpenings = "starAskOpenings"
-    static let starAskAnswered = "starAskAnswered"
   }
 }

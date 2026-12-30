@@ -10,6 +10,7 @@ struct MoreMenu: View {
   private var updateAvailable: Bool { shared.isUpdateWaiting }
 
   static let dotSize: CGFloat = 6
+  private static let repository = URL(string: "https://github.com/HlaKarki/thoughts")!
 
   static func shortcut(for item: SharedMenuItem) -> KeyboardShortcut? {
     guard let key = item.key,
@@ -33,6 +34,7 @@ struct MoreMenu: View {
       SharedMenuButton(item: shared.settings)
       SharedMenuButton(item: shared.openFolder)
       SharedMenuButton(item: shared.checkForUpdates)
+      Link("Star on GitHub", destination: Self.repository)
       Divider()
       SharedMenuButton(item: shared.quit)
     } label: {

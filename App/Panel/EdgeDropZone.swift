@@ -92,11 +92,11 @@ final class EdgeDropZone {
   }
 
   private func entered() {
-    onTargetChange(true)
     if !panel.isShown {
       panel.showForDrag()
       shownByZone = true
     }
+    onTargetChange(true)
   }
 
   private func dragEnded() {

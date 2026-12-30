@@ -5,7 +5,6 @@ struct PanelRootView: View {
   @Bindable var list: ListModel
   @Bindable var input: InputModel
   var shared = SharedMenuItems(updates: UpdateMenuItem(), openSettings: nil, checkForUpdates: nil)
-  var starAsk: StarAskModel?
   @State private var inputBoxHeight = InputView.boxHeight
   @State private var stripBottom: CGFloat = 0
 
@@ -13,7 +12,6 @@ struct PanelRootView: View {
     VStack(spacing: 0) {
       header
       listArea
-      if let starAsk { StarAskSlot(model: starAsk) }
       composer
     }
     .frame(width: PanelController.width)

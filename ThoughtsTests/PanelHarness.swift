@@ -69,8 +69,6 @@ final class PanelHarness {
   let board: NSPasteboard
   let trash: FakeTrash
   let opener = OpenerLog()
-  let preferences: Preferences
-  let starAsk: StarAskModel
   private(set) var hideRequests = 0
   private(set) var historySteps: [HistoryDirection] = []
   private(set) var seenKeyDowns = 0
@@ -122,19 +120,14 @@ final class PanelHarness {
     fixture = try ListFixture(storageRetry: { try await Task.sleep(for: storageRetry) })
     let defaults = try Throwaway.defaults()
     let preferences = Preferences(defaults: defaults)
-    self.preferences = preferences
     let list = fixture.model
     let input = fixture.input
     let settingsAsked = settingsAsked
     let shared = SharedMenuItems(
       updates: UpdateMenuItem(), openSettings: { settingsAsked.count += 1 },
       checkForUpdates: nil)
-    let opening = opener.opener
-    starAsk = StarAskModel(
-      preferences: preferences, list: list, input: input, open: opening.openURL)
     hosting = NSHostingView(
-      rootView: PanelRootView(
-        preferences: preferences, list: list, input: input, shared: shared, starAsk: starAsk))
+      rootView: PanelRootView(preferences: preferences, list: list, input: input, shared: shared))
     hosting.sizingOptions = []
     let content = DropDestinationView(content: hosting)
     panel = ThoughtsPanel(content: content)
@@ -226,7 +219,6 @@ final class PanelHarness {
     if list.editing == nil { list.selection = [] }
     list.now = ListFixture.now
     list.panelDidShow()
-    starAsk.panelWillShow()
     panel.setFrame(Self.offscreenFrame(), display: false)
     panel.orderFrontRegardless()
     try KeyWindowSeam.install(panel)

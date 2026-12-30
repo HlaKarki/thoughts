@@ -7,7 +7,7 @@ This file lists what changes in each version of Thoughts. A minor version, like 
 ### Added
 
 - Press ⇧⌘L to filter by a label from the keyboard. Type part of its name and press Return, or press ⌘Return to pick several. It is also in the ⌘K menu.
-- Once you have 20 thoughts and the oldest is a week old, the panel may ask for a star on GitHub when it opens. It asks at most 3 times, and never again once you answer.
+- The ⋯ menu has a link to star Thoughts on GitHub.
 
 ### Changed
 

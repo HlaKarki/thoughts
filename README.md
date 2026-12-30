@@ -113,8 +113,6 @@ Thoughts never asks for Input Monitoring.
 
 The panel opens at the right edge of the screen. To move it, drag it by an empty part. Drop it near the left or right edge and it snaps there, or leave it anywhere else on the screen. Thoughts remembers where you put it. Click outside the panel or press Esc to hide it.
 
-Once you have 20 thoughts and the oldest is a week old, the panel may ask for a star on GitHub when it opens. It asks on 3 openings at most, and never again once you answer.
-
 ## Labels
 
 Labels sort your thoughts into groups you name, like work or reading. A thought can have more than one.

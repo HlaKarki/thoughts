@@ -77,11 +77,8 @@ final class AppState {
         }
       })
     self.shared = shared
-    let starAsk = StarAskModel(
-      preferences: preferences, list: list, input: input, open: SourceOpener.live.openURL)
     let hosting = NSHostingView(
-      rootView: PanelRootView(
-        preferences: preferences, list: list, input: input, shared: shared, starAsk: starAsk))
+      rootView: PanelRootView(preferences: preferences, list: list, input: input, shared: shared))
     hosting.sizingOptions = []
     let content = DropDestinationView(content: hosting)
     let panel = PanelController(content: content, preferences: preferences)
@@ -117,7 +114,6 @@ final class AppState {
     panel.onWillShow = { [list] in
       trust.check()
       list.panelWillShow()
-      starAsk.panelWillShow()
     }
     panel.onWillRefocus = { [list] in list.panelWillRefocus() }
     let chip = EdgeChipPanel(
