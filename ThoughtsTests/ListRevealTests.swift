@@ -33,6 +33,16 @@ struct ListRevealTests {
   ) async {
     await harness.press(key, flags)
     await drawAFrame(harness)
+    await waitForTheSelectedRow(harness)
+  }
+
+  static func waitForTheSelectedRow(_ harness: PanelHarness) async {
+    let deadline = ContinuousClock.now + .seconds(1)
+    while let name = harness.list.selection.last, harness.list.hover.frame(of: name) == nil,
+      ContinuousClock.now < deadline
+    {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
   }
 
   static func drawAFrame(_ harness: PanelHarness) async {
@@ -515,6 +525,43 @@ struct ListRevealTests {
     }
   }
 
+  @Test(arguments: [(20, 19, 40), (40, 19, 40), (40, 39, 80)])
+  func aBigChangeInAnEditNeverLosesTheField(_ count: Int, _ position: Int, _ length: Int)
+    async throws
+  {
+    try await PanelHarness.run { harness in
+      for number in 1...count {
+        try harness.fixture.addText(
+          number == position ? Self.lines(length) : "Thought number \(number)",
+          daysAgo: Double(count + 1 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in position...count { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      let text = try Self.editor(harness)
+      text.insertText("\n" + Self.lines(40), replacementRange: text.selectedRange())
+      await Self.drawAFrame(harness)
+      text.undoManager?.undo()
+      await Self.drawAFrame(harness)
+      text.undoManager?.redo()
+      await Self.drawAFrame(harness)
+      await harness.type("REDO")
+      await Self.drawAFrame(harness)
+      #expect(harness.list.editText.contains("REDO"))
+      try Self.expectCaretInView(harness, "after the redo")
+      text.selectAll(nil)
+      text.deleteBackward(nil)
+      await Self.drawAFrame(harness)
+      await harness.type("HELLO")
+      await Self.drawAFrame(harness)
+      #expect(harness.list.editText == "HELLO")
+      try Self.expectCaretInView(harness, "after the rewrite")
+      await Self.arrowThenDraw(.escape, in: harness)
+      try Self.expectReadable(harness, "after the edit ended")
+    }
+  }
+
   @Test func renamingTheActiveLabelLeavesTheListWhereItIs() async throws {
     try await PanelHarness.run { harness in
       for number in 1...40 {
@@ -559,6 +606,7 @@ struct ListRevealTests {
       harness.list.perform(.labelMenuClose)
       await Self.drawAFrame(harness)
       await Self.drawAFrame(harness)
+      await Self.waitForTheSelectedRow(harness)
       #expect(harness.list.selection == [oldest])
       try Self.expectReadable(harness, "after the empty filter ended")
     }

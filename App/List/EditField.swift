@@ -4,9 +4,6 @@ import ThoughtsCore
 
 final class EditTextView: NSTextView {
   var onFocus: (() -> Void)?
-  var scrollList: ((CGFloat) -> Void)?
-  private var hasPlacedCaret = false
-  private var hasStayedHidden = false
 
   static let font = NSFont.systemFont(ofSize: 13)
   static let lineSpacing: CGFloat = 2
@@ -22,7 +19,10 @@ final class EditTextView: NSTextView {
     container.widthTracksTextView = true
     textContainerInset = .zero
     isHorizontallyResizable = false
-    isVerticallyResizable = false
+    isVerticallyResizable = true
+    autoresizingMask = .width
+    maxSize = NSSize(
+      width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     drawsBackground = false
     isRichText = false
     allowsUndo = true
@@ -75,72 +75,15 @@ final class EditTextView: NSTextView {
     DispatchQueue.main.async { [weak self] in
       guard let self, let window = self.window else { return }
       window.makeFirstResponder(self)
-      guard !hasPlacedCaret else { return }
-      hasPlacedCaret = true
       setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+      scrollRangeToVisible(selectedRange())
     }
-  }
-
-  override func setFrameSize(_ size: NSSize) {
-    let resized = size.height != frame.height
-    super.setFrameSize(size)
-    if resized { followCaret() }
-  }
-
-  private func followCaret() {
-    DispatchQueue.main.async { [weak self] in
-      guard let self, let window, window.firstResponder === self, selectedRange().length == 0
-      else { return }
-      _ = scrollToVisible(caretLine)
-    }
-  }
-
-  private var caretLine: NSRect {
-    guard let layout = layoutManager else { return bounds }
-    let caret = selectedRange().location
-    let endsOnAnEmptyLine = layout.extraLineFragmentTextContainer != nil
-    guard layout.numberOfGlyphs > 0, caret < (string as NSString).length || !endsOnAnEmptyLine
-    else { return layout.extraLineFragmentRect }
-    let glyph = min(layout.glyphIndexForCharacter(at: caret), layout.numberOfGlyphs - 1)
-    return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-  }
-
-  override func scrollToVisible(_ rect: NSRect) -> Bool {
-    guard let scrollList, let scroller = enclosingScrollView, let content = scroller.documentView
-    else { return super.scrollToVisible(rect) }
-    guard rect.height > 0, rect.minY < bounds.maxY else { return false }
-    let shown = scroller.documentVisibleRect
-    let wanted = convert(rect, to: content)
-    let end = content.bounds.height - shown.height
-    let lowest = min(wanted.maxY + ThoughtListView.fadeHeight - shown.height, end)
-    let offset = min(max(shown.minY, lowest), wanted.minY)
-    guard offset != shown.minY else { return false }
-    scrollList(offset)
-    return true
   }
 
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
     if accepted { onFocus?() }
     return accepted
-  }
-
-  override func resignFirstResponder() -> Bool {
-    if isHiddenOrHasHiddenAncestor, !hasStayedHidden { return false }
-    return super.resignFirstResponder()
-  }
-
-  override func viewDidHide() {
-    super.viewDidHide()
-    DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
-      hasStayedHidden = isHiddenOrHasHiddenAncestor
-    }
-  }
-
-  override func viewDidUnhide() {
-    super.viewDidUnhide()
-    hasStayedHidden = false
   }
 
   func claimFocus() {
@@ -157,42 +100,68 @@ final class EditTextView: NSTextView {
       insertText("\n", replacementRange: selectedRange())
       return
     }
-    let caret = selectedRange()
     super.keyDown(with: event)
-    if selectedRange() != caret { followCaret() }
+  }
+}
+
+final class EditScrollView: NSScrollView {
+  let textView = EditTextView()
+
+  init() {
+    super.init(frame: .zero)
+    drawsBackground = false
+    borderType = .noBorder
+    hasVerticalScroller = true
+    autohidesScrollers = true
+    scrollerStyle = .overlay
+    verticalScrollElasticity = .none
+    documentView = textView
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    guard textView.frame.height > contentSize.height else {
+      nextResponder?.scrollWheel(with: event)
+      return
+    }
+    super.scrollWheel(with: event)
   }
 }
 
 struct EditField: NSViewRepresentable {
   @Binding var text: String
   let isFocused: Bool
+  let maxHeight: CGFloat
   let onFocus: () -> Void
-  let scrollList: (CGFloat) -> Void
 
   func makeCoordinator() -> Coordinator {
     Coordinator(text: $text)
   }
 
-  func makeNSView(context: Context) -> EditTextView {
-    let view = EditTextView()
-    view.delegate = context.coordinator
-    view.setText(text)
+  func makeNSView(context: Context) -> EditScrollView {
+    let view = EditScrollView()
+    view.textView.delegate = context.coordinator
+    view.textView.setText(text)
     return view
   }
 
-  func updateNSView(_ view: EditTextView, context: Context) {
+  func updateNSView(_ scroller: EditScrollView, context: Context) {
+    let view = scroller.textView
     context.coordinator.text = $text
     view.onFocus = onFocus
-    view.scrollList = scrollList
     view.setText(text)
     if isFocused { view.claimFocus() }
   }
 
-  func sizeThatFits(_ proposal: ProposedViewSize, nsView: EditTextView, context: Context)
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: EditScrollView, context: Context)
     -> CGSize?
   {
     let width = proposal.width ?? 200
-    return CGSize(width: width, height: nsView.height(fitting: width))
+    return CGSize(width: width, height: min(nsView.textView.height(fitting: width), maxHeight))
   }
 
   final class Coordinator: NSObject, NSTextViewDelegate {
@@ -213,7 +182,7 @@ struct EditRow: View {
   let thought: Thought
   let time: String
   @Bindable var list: ListModel
-  let scrollList: (CGFloat) -> Void
+  let maxHeight: CGFloat
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -221,13 +190,18 @@ struct EditRow: View {
       VStack(alignment: .leading, spacing: 6) {
         if let url = thought.imageFileURL { RowThumbnail(url: url) }
         EditField(
-          text: $list.editText, isFocused: list.focus == .edit,
-          onFocus: { list.fieldDidTakeFocus(.edit) }, scrollList: scrollList
+          text: $list.editText, isFocused: list.focus == .edit, maxHeight: fieldHeight,
+          onFocus: { list.fieldDidTakeFocus(.edit) }
         )
         .padding(.vertical, 1)
       }
     }
     .background { surface }
+  }
+
+  private var fieldHeight: CGFloat {
+    let picture = thought.imageFileURL == nil ? 0 : ThumbnailLoader.maxSize.height + 6
+    return max(maxHeight - 18 - picture, 54)
   }
 
   private var surface: some View {

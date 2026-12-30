@@ -12,7 +12,7 @@ struct ThoughtListView: View {
   private static let topPadding: CGFloat = 4
   private static let bottomPadding: CGFloat = 8
   private static let buildWait = Duration.milliseconds(50)
-  private static let restoreTries = 10
+  private static let revealTries = 10
 
   var body: some View {
     let shown = model.visible
@@ -50,11 +50,9 @@ struct ThoughtListView: View {
             bring(name, within: proxy.size.height, ends: ends, using: scroller)
           }
         }
-        .onChange(of: model.editing?.name) { edited, editing in
-          if let editing {
-            bring(editing, within: proxy.size.height, ends: ends, using: scroller)
-          } else if let edited {
-            restore(after: edited, within: proxy.size.height, ends: ends, using: scroller)
+        .onChange(of: model.editing?.name) {
+          if let name = model.editing?.name {
+            bring(name, within: proxy.size.height, ends: ends, using: scroller)
           }
         }
         .onChange(of: model.strip.filterChanges, initial: true) {
@@ -77,29 +75,13 @@ struct ThoughtListView: View {
   ) {
     if !shows(name, within: height) { scroller.scrollTo(name, anchor: nil) }
     Task {
-      try? await Task.sleep(for: Self.buildWait)
-      guard model.selection.last == name else { return }
-      if let row = model.hover.frame(of: name), shows(name, within: height) {
-        settle(name, at: row, after: .arrived, in: height, ends: ends, using: scroller)
-      } else {
-        scroller.scrollTo(name, anchor: .center)
-      }
-    }
-  }
-
-  private func restore(
-    after edited: String, within height: CGFloat, ends: Ends, using scroller: ScrollViewProxy
-  ) {
-    Task {
-      for attempt in 1...Self.restoreTries {
+      for attempt in 1...Self.revealTries {
         try? await Task.sleep(for: Self.buildWait)
-        guard model.editing == nil else { return }
-        let name = model.selection.last ?? edited
+        guard model.selection.last == name,
+          model.visible.contains(where: { $0.fileName == name })
+        else { return }
         if let row = model.hover.frame(of: name), shows(name, within: height) {
-          if name == edited {
-            settle(name, at: row, after: .arrived, in: height, ends: ends, using: scroller)
-          }
-          return
+          return settle(name, at: row, in: height, ends: ends, using: scroller)
         }
         if attempt.isMultiple(of: 2) {
           position.scrollTo(edge: .bottom)
@@ -115,16 +97,13 @@ struct ThoughtListView: View {
   }
 
   private func settle(
-    _ name: String, at row: CGRect, after change: KeptRow.Change, in height: CGFloat, ends: Ends,
+    _ name: String, at row: CGRect, in height: CGFloat, ends: Ends,
     using scroller: ScrollViewProxy
   ) {
     let bottom = name == ends.last ? Self.bottomPadding : Self.fadeHeight
-    let outgrown = model.editing?.name == name && row.height > height - bottom
-    if outgrown, change == .grew { return }
-    let top = name == ends.first ? Self.topPadding : 0
     guard
       let anchor = UnitPoint.revealing(
-        row, in: height, clearingTop: outgrown ? -.infinity : top, bottom: bottom)
+        row, in: height, clearingTop: name == ends.first ? Self.topPadding : 0, bottom: bottom)
     else { return }
     scroller.scrollTo(name, anchor: anchor)
   }
@@ -144,7 +123,9 @@ struct ThoughtListView: View {
     Group {
       switch entry {
       case .thought(let thought) where editing:
-        EditRow(thought: thought, time: time, list: model) { position.scrollTo(y: $0) }
+        EditRow(
+          thought: thought, time: time, list: model,
+          maxHeight: height - Self.fadeHeight - Self.topPadding)
       case .thought(let thought):
         ThoughtRow(
           thought: thought, time: time, selected: selected, hovered: hovered,
@@ -169,9 +150,9 @@ struct ThoughtListView: View {
     } action: { placement in
       model.hover.place(name, at: placement.frame)
       guard let key = placement.key,
-        let change = kept.change(to: key, followsCursor: model.followsCursor)
+        kept.change(to: key, followsCursor: model.followsCursor) != nil
       else { return }
-      settle(name, at: placement.frame, after: change, in: height, ends: ends, using: scroller)
+      settle(name, at: placement.frame, in: height, ends: ends, using: scroller)
     }
     .onDisappear { model.hover.place(name, at: nil) }
     .onTapGesture(count: 2) {
