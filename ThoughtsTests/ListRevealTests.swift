@@ -412,6 +412,86 @@ struct ListRevealTests {
     }
   }
 
+  @Test(arguments: [(40, 19), (32, 15), (60, 20)])
+  func textTypedHighUpInATallEditLandsWhereTheCaretWasPut(_ length: Int, _ position: Int)
+    async throws
+  {
+    try await PanelHarness.run { harness in
+      for number in 1...20 {
+        try harness.fixture.addText(
+          number == position ? Self.lines(length) : "Thought number \(number)",
+          daysAgo: Double(21 - number))
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      for _ in position...20 { await Self.arrowThenDraw(.up, in: harness) }
+      await Self.arrowThenDraw(.returnKey, in: harness)
+      try Self.expectCaretInView(harness, "after the edit began")
+      await harness.press(.up, .command)
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after going to the top")
+      await harness.type("ABCDEF")
+      await Self.drawAFrame(harness)
+      #expect(harness.list.editText == "ABCDEF" + Self.lines(length))
+      for _ in 1...20 { await harness.press(.down) }
+      await Self.drawAFrame(harness)
+      try Self.expectCaretInView(harness, "after moving down")
+      await harness.type("MIDDLE")
+      let lines = harness.list.editText.components(separatedBy: "\n")
+      #expect(lines.firstIndex { $0.contains("MIDDLE") } == 20)
+      #expect(lines.count == length)
+    }
+  }
+
+  @Test func renamingTheActiveLabelLeavesTheListWhereItIs() async throws {
+    try await PanelHarness.run { harness in
+      for number in 1...40 {
+        try harness.fixture.addText(
+          "Thought number \(number)", daysAgo: Double(41 - number), tags: ["work"])
+      }
+      try harness.fixture.reload()
+      try await harness.show()
+      harness.list.pick("work", .click)
+      for _ in 1...3 { await Self.drawAFrame(harness) }
+      harness.list.select(try #require(harness.list.visible.first?.fileName), extend: false)
+      await Self.drawAFrame(harness)
+      let list = try #require(harness.listScroller)
+      let content = try #require(list.documentView)
+      try #require(content.bounds.height > 2 * list.documentVisibleRect.height)
+      #expect(list.documentVisibleRect.maxY == content.bounds.height)
+      harness.actions.relabel(.rename(from: "work", to: "job"))
+      await harness.actions.pending?.value
+      await Self.drawAFrame(harness)
+      await Self.drawAFrame(harness)
+      #expect(harness.list.strip.selected == ["job"])
+      #expect(list.documentVisibleRect.maxY == content.bounds.height)
+    }
+  }
+
+  @Test func theSelectedRowIsInViewWhenAnEmptyFilterEnds() async throws {
+    try await PanelHarness.run { harness in
+      try Self.seedRare(harness)
+      harness.list.strip.add("empty")
+      try await harness.show()
+      await harness.press(.up)
+      let oldest = try #require(harness.list.visible.first?.fileName)
+      harness.list.selection = [oldest]
+      await Self.drawAFrame(harness)
+      harness.list.openLabelMenu()
+      harness.list.labelMenu?.query = "empty"
+      harness.list.perform(.labelMenuToggle)
+      await Self.drawAFrame(harness)
+      #expect(harness.list.visible.isEmpty)
+      harness.list.perform(.labelMenuToggle)
+      await Self.drawAFrame(harness)
+      harness.list.perform(.labelMenuClose)
+      await Self.drawAFrame(harness)
+      await Self.drawAFrame(harness)
+      #expect(harness.list.selection == [oldest])
+      try Self.expectReadable(harness, "after the empty filter ended")
+    }
+  }
+
   static func seedRare(_ harness: PanelHarness) throws {
     for number in 1...40 {
       try harness.fixture.addText(

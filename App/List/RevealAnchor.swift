@@ -14,12 +14,12 @@ extension UnitPoint {
       return nil
     }
     let travel = viewport - row.height
-    return UnitPoint(x: 0.5, y: travel > 0 ? origin / travel : 0)
+    return UnitPoint(x: 0.5, y: travel == 0 ? 0 : origin / travel)
   }
 }
 
 struct RowFilter: Equatable {
-  var labels: [String] = []
+  var labelChanges = 0
   var search = ""
 }
 
@@ -30,18 +30,24 @@ final class KeptRow {
     let editingHeight: CGFloat?
   }
 
+  enum Change {
+    case arrived
+    case grew
+  }
+
   private var seen: Key?
 
   func forget() {
     seen = nil
   }
 
-  func isDue(_ key: Key, followsCursor: Bool) -> Bool {
+  func change(to key: Key, followsCursor: Bool) -> Change? {
     defer { seen = key }
-    if let seen, seen.filter != key.filter { return true }
+    if let seen, seen.filter != key.filter { return .arrived }
     if let height = key.editingHeight {
-      return key.name != seen?.name || height != seen?.editingHeight
+      guard key.name == seen?.name, let before = seen?.editingHeight else { return .arrived }
+      return height == before ? nil : .grew
     }
-    return key.name != seen?.name && followsCursor
+    return key.name != seen?.name && followsCursor ? .arrived : nil
   }
 }

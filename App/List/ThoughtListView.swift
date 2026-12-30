@@ -54,13 +54,13 @@ struct ThoughtListView: View {
             bring(name, within: proxy.size.height, ends: ends, using: scroller)
           }
         }
-        .onChange(of: model.strip.activeNames, initial: true) {
-          filter.labels = model.strip.activeNames
+        .onChange(of: model.strip.filterChanges, initial: true) {
+          filter.labelChanges = model.strip.filterChanges
         }
         .onChange(of: model.matches, initial: true) {
           filter.search = model.searchText
         }
-        .onChange(of: filter) {
+        .onChange(of: filter, initial: true) {
           if let name = model.selection.last {
             bring(name, within: proxy.size.height, ends: ends, using: scroller)
           }
@@ -77,7 +77,7 @@ struct ThoughtListView: View {
       try? await Task.sleep(for: Self.buildWait)
       guard model.selection.last == name else { return }
       if let row = model.hover.frame(of: name), shows(name, within: height) {
-        settle(name, at: row, in: height, ends: ends, using: scroller)
+        settle(name, at: row, after: .arrived, in: height, ends: ends, using: scroller)
       } else {
         scroller.scrollTo(name, anchor: .center)
       }
@@ -89,14 +89,16 @@ struct ThoughtListView: View {
   }
 
   private func settle(
-    _ name: String, at row: CGRect, in height: CGFloat, ends: Ends,
+    _ name: String, at row: CGRect, after change: KeptRow.Change, in height: CGFloat, ends: Ends,
     using scroller: ScrollViewProxy
   ) {
     let bottom = name == ends.last ? Self.bottomPadding : Self.fadeHeight
     let outgrown = model.editing?.name == name && row.height > height - bottom
-    guard !outgrown,
+    if outgrown, change == .grew { return }
+    let top = name == ends.first ? Self.topPadding : 0
+    guard
       let anchor = UnitPoint.revealing(
-        row, in: height, clearingTop: name == ends.first ? Self.topPadding : 0, bottom: bottom)
+        row, in: height, clearingTop: outgrown ? -.infinity : top, bottom: bottom)
     else { return }
     scroller.scrollTo(name, anchor: anchor)
   }
@@ -116,7 +118,7 @@ struct ThoughtListView: View {
     Group {
       switch entry {
       case .thought(let thought) where editing:
-        EditRow(thought: thought, time: time, list: model)
+        EditRow(thought: thought, time: time, list: model) { position.scrollTo(y: $0) }
       case .thought(let thought):
         ThoughtRow(
           thought: thought, time: time, selected: selected, hovered: hovered,
@@ -140,10 +142,10 @@ struct ThoughtListView: View {
       return RowPlacement(frame: frame, key: key)
     } action: { placement in
       model.hover.place(name, at: placement.frame)
-      guard let key = placement.key, kept.isDue(key, followsCursor: model.followsCursor) else {
-        return
-      }
-      settle(name, at: placement.frame, in: height, ends: ends, using: scroller)
+      guard let key = placement.key,
+        let change = kept.change(to: key, followsCursor: model.followsCursor)
+      else { return }
+      settle(name, at: placement.frame, after: change, in: height, ends: ends, using: scroller)
     }
     .onDisappear { model.hover.place(name, at: nil) }
     .onTapGesture(count: 2) {

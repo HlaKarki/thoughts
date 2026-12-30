@@ -4,6 +4,8 @@ import ThoughtsCore
 
 final class EditTextView: NSTextView {
   var onFocus: (() -> Void)?
+  var scrollList: ((CGFloat) -> Void)?
+  private var hasPlacedCaret = false
 
   static let font = NSFont.systemFont(ofSize: 13)
   static let lineSpacing: CGFloat = 2
@@ -72,26 +74,23 @@ final class EditTextView: NSTextView {
     DispatchQueue.main.async { [weak self] in
       guard let self, let window = self.window else { return }
       window.makeFirstResponder(self)
+      guard !hasPlacedCaret else { return }
+      hasPlacedCaret = true
       setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
-      followCaret()
     }
   }
 
-  override func setFrameSize(_ size: NSSize) {
-    let resized = size.height != frame.height
-    super.setFrameSize(size)
-    if resized { followCaret() }
-  }
-
-  private func followCaret() {
-    DispatchQueue.main.async { [weak self] in
-      guard let self, let window, window.firstResponder === self, selectedRange().length == 0
-      else { return }
-      let screen = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
-      var caret = convert(window.convertFromScreen(screen), from: nil)
-      caret.size.height += ThoughtListView.fadeHeight
-      scrollToVisible(caret)
-    }
+  override func scrollToVisible(_ rect: NSRect) -> Bool {
+    guard let scrollList, let scroller = enclosingScrollView, let content = scroller.documentView
+    else { return super.scrollToVisible(rect) }
+    let shown = scroller.documentVisibleRect
+    let wanted = convert(rect, to: content)
+    let end = content.bounds.height - shown.height
+    let lowest = min(wanted.maxY + ThoughtListView.fadeHeight - shown.height, end)
+    let offset = min(max(shown.minY, lowest), wanted.minY)
+    guard offset != shown.minY else { return false }
+    scrollList(offset)
+    return true
   }
 
   override func becomeFirstResponder() -> Bool {
@@ -115,7 +114,6 @@ final class EditTextView: NSTextView {
       return
     }
     super.keyDown(with: event)
-    followCaret()
   }
 }
 
@@ -123,6 +121,7 @@ struct EditField: NSViewRepresentable {
   @Binding var text: String
   let isFocused: Bool
   let onFocus: () -> Void
+  let scrollList: (CGFloat) -> Void
 
   func makeCoordinator() -> Coordinator {
     Coordinator(text: $text)
@@ -138,6 +137,7 @@ struct EditField: NSViewRepresentable {
   func updateNSView(_ view: EditTextView, context: Context) {
     context.coordinator.text = $text
     view.onFocus = onFocus
+    view.scrollList = scrollList
     view.setText(text)
     if isFocused { view.claimFocus() }
   }
@@ -167,6 +167,7 @@ struct EditRow: View {
   let thought: Thought
   let time: String
   @Bindable var list: ListModel
+  let scrollList: (CGFloat) -> Void
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
@@ -175,7 +176,7 @@ struct EditRow: View {
         if let url = thought.imageFileURL { RowThumbnail(url: url) }
         EditField(
           text: $list.editText, isFocused: list.focus == .edit,
-          onFocus: { list.fieldDidTakeFocus(.edit) }
+          onFocus: { list.fieldDidTakeFocus(.edit) }, scrollList: scrollList
         )
         .padding(.vertical, 1)
       }

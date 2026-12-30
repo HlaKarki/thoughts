@@ -37,6 +37,7 @@ final class LabelStripModel {
   var hashPrefix: String? {
     didSet { if hashPrefix != oldValue { filterDidChange() } }
   }
+  private(set) var filterChanges = 0
   private var justSaved: [String: Set<String>] = [:]
 
   @ObservationIgnored private let store: LabelStripStore?
@@ -177,9 +178,9 @@ final class LabelStripModel {
       inverse = .insert(stored, at: index, selected: wasSelected)
     } else {
       next[index] = to
-      let saved = justSaved
+      let saved = (justSaved, filterChanges)
       selected = selected.map { LabelRules.key($0) == fromKey ? to : $0 }
-      justSaved = saved
+      (justSaved, filterChanges) = saved
       inverse = .rename(from: to, to: stored)
     }
     names = next
@@ -241,6 +242,7 @@ final class LabelStripModel {
 
   private func filterDidChange() {
     justSaved = [:]
+    filterChanges += 1
     onFilterChange()
   }
 
