@@ -110,6 +110,7 @@ extension ThoughtActions {
         let names = Set(originals.filter(Self.isThoughtFile).map(\.lastPathComponent))
         let neighbor = list.neighbor(excluding: names)
         let leaving = Self.entries(at: originals, in: store)
+        let takesShownRows = list.visible.contains { names.contains($0.fileName) }
         list.holdRemoval(of: names)
         let moved: [TrashedFile]
         do {
@@ -119,8 +120,10 @@ extension ThoughtActions {
           throw error
         }
         record(.restore(moved))
-        list.selection = neighbor.map { [$0] } ?? []
-        if neighbor == nil { list.focus = .input }
+        if takesShownRows {
+          list.selection = neighbor.map { [$0] } ?? []
+          if neighbor == nil { list.focus = .input }
+        }
         tellHidden(leaving)
       case .amend(let reversals):
         let current = reversals.map { reversal in

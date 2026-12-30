@@ -1299,4 +1299,23 @@ extension UndoTests {
     rig.actions.undoManager.undo()
     #expect(model.strip.names == ["x", "agent", "z"])
   }
+
+  @Test func redoingADeleteThatTheFilterHidesKeepsTheSelection() async throws {
+    let rig = try UndoTests.rig()
+    UndoTests.wired(rig)
+    let model = rig.fixture.model
+    let gone = try rig.fixture.addText("one", daysAgo: 2, tags: ["prompt"])
+    let kept = try rig.fixture.addText("two", daysAgo: 1, tags: ["work"])
+    try rig.fixture.reload()
+    model.select(gone.file.lastPathComponent, extend: false)
+    rig.actions.perform(.delete)
+    await rig.actions.pending?.value
+    rig.actions.undoManager.undo()
+    try rig.fixture.deliver()
+    model.pick("work", .click)
+    model.select(kept.file.lastPathComponent, extend: false)
+    rig.actions.undoManager.redo()
+    #expect(model.selection == [kept.file.lastPathComponent])
+    #expect(model.focus == .list)
+  }
 }
