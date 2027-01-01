@@ -1,6 +1,20 @@
 import AppKit
 import SwiftUI
 
+extension NSEvent {
+  var shortcutLetter: String? {
+    let latin = modifierFlags.contains(.command) ? characters(byApplyingModifiers: .command) : nil
+    return (latin ?? charactersIgnoringModifiers)?.lowercased()
+  }
+
+  var typedCharacters: String {
+    guard let characters, !characters.isEmpty else {
+      return self.characters(byApplyingModifiers: modifierFlags) ?? ""
+    }
+    return characters
+  }
+}
+
 extension KeyStroke {
   init?(event: NSEvent) {
     guard event.type == .keyDown else { return nil }
@@ -20,17 +34,23 @@ extension KeyStroke {
     case 49: key = .space
     case 51: key = .delete
     default:
-      guard let character = event.charactersIgnoringModifiers?.lowercased().first else {
+      guard let character = event.shortcutLetter?.first ?? event.typedCharacters.first else {
         return nil
       }
       key = KeyEquivalent(character)
     }
-    self.init(key: key, modifiers: modifiers, characters: event.characters ?? "")
+    self.init(key: key, modifiers: modifiers, characters: event.typedCharacters)
   }
 }
 
+enum KeyHandling {
+  case ignored
+  case handled
+  case typed(in: FocusableTextField.Type)
+}
+
 struct KeyRoutingView: NSViewRepresentable {
-  let handle: (KeyStroke) -> Bool
+  let handle: (KeyStroke) -> KeyHandling
 
   func makeNSView(context: Context) -> MonitorView {
     MonitorView()
@@ -41,7 +61,7 @@ struct KeyRoutingView: NSViewRepresentable {
   }
 
   final class MonitorView: NSView {
-    var handle: ((KeyStroke) -> Bool)?
+    var handle: ((KeyStroke) -> KeyHandling)?
     private var monitor: Any?
 
     override func viewDidMoveToWindow() {
@@ -60,7 +80,13 @@ struct KeyRoutingView: NSViewRepresentable {
       if let editor = window?.firstResponder as? NSTextView, editor.hasMarkedText() {
         return false
       }
-      return handle?(stroke) == true
+      switch handle?(stroke) {
+      case .handled: return true
+      case .typed(let field):
+        FocusableTextField.first(field, in: window)?.setFocused(true)
+        return false
+      case .ignored, nil: return false
+      }
     }
   }
 }

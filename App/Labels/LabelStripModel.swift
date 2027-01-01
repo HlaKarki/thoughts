@@ -30,18 +30,20 @@ final class LabelStripModel {
   private(set) var selected: [String] = [] {
     didSet {
       guard selected != oldValue else { return }
-      held = []
+      filterDidChange()
       onSelectionChange()
     }
   }
   var hashPrefix: String? {
-    didSet { if hashPrefix != oldValue { held = [] } }
+    didSet { if hashPrefix != oldValue { filterDidChange() } }
   }
-  private(set) var held: Set<String> = []
+  private(set) var filterChanges = 0
+  private var justSaved: [String: Set<String>] = [:]
 
   @ObservationIgnored private let store: LabelStripStore?
   @ObservationIgnored var onFailure: (String) -> Void
   @ObservationIgnored var onSelectionChange: () -> Void = {}
+  @ObservationIgnored var onFilterChange: () -> Void = {}
   @ObservationIgnored var onNamesChange: () -> Void = {}
   @ObservationIgnored var onOp: (StripOp) -> Void = { _ in }
   @ObservationIgnored private var hasLoaded = false
@@ -176,7 +178,9 @@ final class LabelStripModel {
       inverse = .insert(stored, at: index, selected: wasSelected)
     } else {
       next[index] = to
+      let saved = (justSaved, filterChanges)
       selected = selected.map { LabelRules.key($0) == fromKey ? to : $0 }
+      (justSaved, filterChanges) = saved
       inverse = .rename(from: to, to: stored)
     }
     names = next
@@ -236,20 +240,27 @@ final class LabelStripModel {
     move(name, to: from + delta)
   }
 
+  private func filterDidChange() {
+    justSaved = [:]
+    filterChanges += 1
+    onFilterChange()
+  }
+
   func admits(_ thought: Thought, name: String) -> Bool {
     let active = activeNames
-    if active.isEmpty || held.contains(name) { return true }
-    let wanted = Set(active.map(LabelRules.key))
-    return thought.tags.contains { wanted.contains(LabelRules.key($0)) }
+    if active.isEmpty { return true }
+    let carried = Set(thought.tags.map(LabelRules.key))
+    if justSaved[name] == carried { return true }
+    return !carried.isDisjoint(with: active.map(LabelRules.key))
   }
 
   func admitsOther(name: String) -> Bool {
-    activeNames.isEmpty || held.contains(name)
+    activeNames.isEmpty || justSaved[name] != nil
   }
 
-  func holdVisible(_ names: some Sequence<String>) {
+  func keepSaved(_ name: String, tags: [String]) {
     guard isFiltering else { return }
-    held.formUnion(names)
+    justSaved[name] = Set(tags.map(LabelRules.key))
   }
 
   private func persist(_ order: [String]) {

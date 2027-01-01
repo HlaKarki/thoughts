@@ -70,6 +70,14 @@ class FocusableTextField: NSTextField {
     for field in Self.wantedFields(in: content) { field.applyFocus() }
   }
 
+  static func first(_ kind: FocusableTextField.Type, in window: NSWindow?) -> FocusableTextField? {
+    func search(_ view: NSView) -> FocusableTextField? {
+      if let field = view as? FocusableTextField { return type(of: field) == kind ? field : nil }
+      return view.subviews.lazy.compactMap(search).first
+    }
+    return window?.contentView.flatMap(search)
+  }
+
   private static func wantedFields(in view: NSView) -> [FocusableTextField] {
     if let field = view as? FocusableTextField { return field.wantsFocus ? [field] : [] }
     return view.subviews.flatMap(wantedFields(in:))

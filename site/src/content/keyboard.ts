@@ -37,6 +37,7 @@ export const keyboard: Keyboard = {
       { action: 'Search your thoughts', keys: ['⌘F'] },
       { action: 'Pick labels for a new thought', keys: ['⌘L'] },
       { action: 'Show the next or previous label', keys: ['⌃⇥', '⌃⇧⇥'] },
+      { action: 'Filter by a label', keys: ['⇧⌘L'] },
       { action: 'Go back a step, or hide the panel', keys: ['Esc'] },
     ],
   },

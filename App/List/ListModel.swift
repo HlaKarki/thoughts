@@ -113,12 +113,13 @@ final class ListModel {
   @ObservationIgnored private var isPanelShown = false
   private(set) var addedCount = 0
   private(set) var matches: Set<String>?
+  private var earlierMatches: Set<String> = []
   private(set) var imageExcerpts: [String: String] = [:]
   var now = Date()
   var selection: [String] = [] {
     didSet {
       guard selection != oldValue else { return }
-      followsCursor = !isDeselecting
+      followsCursor = !holdsScroll
       if !isRevealing { pendingReveal = [] }
       if isMenuOpen, selection.isEmpty { closeMenu() }
       if picker?.isRows == true, selection.isEmpty { closePicker() }
@@ -127,10 +128,11 @@ final class ListModel {
     }
   }
   @ObservationIgnored private(set) var followsCursor = true
-  @ObservationIgnored private var isDeselecting = false
+  @ObservationIgnored private var holdsScroll = false
   private(set) var pendingRemoval: Set<String> = []
   private(set) var pendingDone: [String: Bool] = [:]
   private(set) var pendingTags: [ThoughtID: (tags: [String], count: Int)] = [:]
+  private var writing: [UUID: [String]] = [:]
   private(set) var isMenuOpen = false
   var isPickerOpen: Bool { picker != nil }
   var isLabelMenuOpen: Bool { labelMenu != nil }
@@ -191,6 +193,7 @@ final class ListModel {
     strip.onFailure = { [weak self] in self?.tell($0) }
     strip.onOp = { [weak self] in self?.retagPending(for: $0) }
     strip.onNamesChange = { [weak self] in self?.namesDidChange() }
+    strip.onFilterChange = { [weak self] in self?.writing = [:] }
   }
 
   var editText: String {
@@ -198,26 +201,111 @@ final class ListModel {
     set { editing?.text = newValue }
   }
 
-  var visible: [ThoughtEntry] {
+  var visible: [ThoughtEntry] { rows(keeping: keptRows) }
+
+  var shownByFilter: [ThoughtEntry] { rows(keeping: writtenRows) }
+
+  private func rows(keeping kept: Set<String>) -> [ThoughtEntry] {
     var shown: [ThoughtEntry]
-    if let matches {
-      shown = entries.filter { entry in
-        guard case .thought(let thought) = entry else { return false }
-        return matches.contains(thought.id.rawValue)
-      }
+    if matches != nil {
+      shown = entries.filter { passesSearch($0, keeping: kept) }
     } else {
       shown = entries.filter { !$0.isCleared }
     }
     if strip.isFiltering {
-      shown = shown.filter { entry in
-        switch entry {
-        case .thought(let thought): strip.admits(thought, name: entry.fileName)
-        case .malformed: strip.admitsOther(name: entry.fileName)
-        }
-      }
+      shown = shown.filter { passesFilter($0, keeping: kept) }
     }
     guard !pendingRemoval.isEmpty else { return shown }
     return shown.filter { !pendingRemoval.contains($0.fileName) }
+  }
+
+  private var writtenRows: Set<String> { Set(writing.values.joined()) }
+
+  private var keptRows: Set<String> {
+    var names = writtenRows
+    if let editing { names.insert(editing.name) }
+    if case .rows(let rows) = picker?.target {
+      names.formUnion(rows.map { $0.file.lastPathComponent })
+    }
+    return names
+  }
+
+  private func passesSearch(_ entry: ThoughtEntry, keeping kept: Set<String>) -> Bool {
+    guard let matches else { return true }
+    guard case .thought(let thought) = entry else { return false }
+    let id = thought.id.rawValue
+    return matches.contains(id) || earlierMatches.contains(id) && kept.contains(entry.fileName)
+  }
+
+  private func passesFilter(_ entry: ThoughtEntry, keeping kept: Set<String>) -> Bool {
+    if kept.contains(entry.fileName) { return true }
+    return switch entry {
+    case .thought(let thought): strip.admits(thought, name: entry.fileName)
+    case .malformed: strip.admitsOther(name: entry.fileName)
+    }
+  }
+
+  func countHiddenByFilter(_ entries: [ThoughtEntry]) -> Int {
+    entries.count { !passesFilter($0, keeping: []) }
+  }
+
+  private var offStrip: Set<String> {
+    guard strip.isFiltering else { return [] }
+    let kept = keptRows
+    return Set(entries.filter { !passesFilter($0, keeping: kept) }.map(\.fileName))
+  }
+
+  private var filteredOut: Set<String> {
+    let kept = keptRows
+    return offStrip.union(
+      entries.filter { !passesSearch($0, keeping: kept) }.map(\.fileName))
+  }
+
+  func movingSelectionOffFilteredRows(scrolls: Bool = true, _ change: () -> Void) {
+    guard !selection.isEmpty else { return change() }
+    let before = visible.map(\.fileName)
+    change()
+    moveSelection(
+      off: filteredOut.intersection(before).intersection(selection), scrolls: scrolls)
+  }
+
+  private func leaveHiddenRows() {
+    guard !selection.isEmpty else { return }
+    moveSelection(off: Set(selection).subtracting(visible.map(\.fileName)))
+  }
+
+  private func moveSelection(off gone: Set<String>, scrolls: Bool = true) {
+    guard labelMenu == nil, !gone.isEmpty else { return }
+    let stillSelected = selection.filter { !gone.contains($0) }
+    let shown = visible.map(\.fileName)
+    let aClickWillSelect = queuedSelect.map { shown.contains($0.name) } ?? false
+    guard stillSelected.isEmpty, focus == .list, !aClickWillSelect else {
+      holdsScroll = true
+      selection = stillSelected
+      holdsScroll = false
+      return
+    }
+    let next =
+      Self.neighbor(of: gone, in: entries.map(\.fileName), where: Set(shown).contains)
+      ?? shown.first
+    holdsScroll = !scrolls
+    selection = next.map { [$0] } ?? []
+    holdsScroll = false
+    if next == nil {
+      keepsFeedback = true
+      focus = .input
+      keepsFeedback = false
+    }
+  }
+
+  func holdRows(_ names: [String]) -> UUID {
+    let hold = UUID()
+    writing[hold] = names
+    return hold
+  }
+
+  func releaseRows(_ hold: UUID) {
+    movingSelectionOffFilteredRows { writing[hold] = nil }
   }
 
   func isDone(_ thought: Thought) -> Bool {
@@ -280,8 +368,8 @@ final class ListModel {
     if strip.hashPrefix != before { scheduleSearch() }
   }
 
-  func noteSaved(_ file: URL) {
-    strip.holdVisible([file.lastPathComponent])
+  func noteSaved(_ save: ManualSave) {
+    strip.keepSaved(save.file.lastPathComponent, tags: save.tags)
   }
 
   var selectedEntries: [ThoughtEntry] {
@@ -290,7 +378,8 @@ final class ListModel {
   }
 
   var menuItems: [ActionItem] {
-    let labels = LabelMenu(selected: strip.selected.count == 1 ? strip.selected[0] : nil)
+    let labels = LabelMenu(
+      selected: strip.selected.count == 1 ? strip.selected[0] : nil, canFilter: strip.isShown)
     return ActionCatalog.filter(
       ActionCatalog.items(for: selectedEntries, labels: labels), by: menuQuery)
   }
@@ -334,7 +423,8 @@ final class ListModel {
     else {
       return
     }
-    pendingReveal = names
+    let hidden = offStrip
+    pendingReveal = names.filter { !hidden.contains($0) }
     settleReveal()
   }
 
@@ -351,12 +441,16 @@ final class ListModel {
   }
 
   func neighbor(excluding names: Set<String>) -> String? {
-    let all = visible.map(\.fileName)
-    guard let first = all.firstIndex(where: names.contains),
-      let last = all.lastIndex(where: names.contains)
+    Self.neighbor(of: names, in: visible.map(\.fileName)) { !names.contains($0) }
+  }
+
+  private static func neighbor(
+    of leaving: Set<String>, in all: [String], where stays: (String) -> Bool
+  ) -> String? {
+    guard let first = all.firstIndex(where: leaving.contains),
+      let last = all.lastIndex(where: leaving.contains)
     else { return nil }
-    if let before = all[..<first].last(where: { !names.contains($0) }) { return before }
-    return all[(last + 1)...].first(where: { !names.contains($0) })
+    return all[..<first].last(where: stays) ?? all[(last + 1)...].first(where: stays)
   }
 
   func reselect(_ names: [String], ifStillOn neighbor: String?) {
@@ -383,14 +477,15 @@ final class ListModel {
 
   func load() {
     do {
-      let before = visible.map(\.fileName)
-      entries = try index.entries(includeCleared: true)
-      strip.refresh(from: entries)
-      strip.holdVisible(before)
-      settlePending()
-      now = Date()
-      refreshMatches()
-      settleReveal()
+      let fresh = try index.entries(includeCleared: true)
+      movingSelectionOffFilteredRows(scrolls: false) {
+        entries = fresh
+        strip.refresh(from: entries)
+        settlePending()
+        now = Date()
+        refreshMatches(reloading: true)
+        settleReveal()
+      }
       pruneSelection()
       endEditIfDeleted()
     } catch let error as ThoughtsError {
@@ -456,14 +551,14 @@ final class ListModel {
     focus = .list
     let names = visible.map(\.fileName)
     guard let target = names.firstIndex(of: name) else { return }
+    holdsScroll = true
+    defer { holdsScroll = false }
     if toggle {
-      guard selection.contains(name) else {
+      if selection.contains(name) {
+        selection.removeAll { $0 == name }
+      } else {
         selection.append(name)
-        return
       }
-      isDeselecting = true
-      selection.removeAll { $0 == name }
-      isDeselecting = false
       return
     }
     guard extend, let anchor = selection.first.flatMap(names.firstIndex(of:)) else {
@@ -500,15 +595,10 @@ final class ListModel {
       }
       focus = .list
       moveSelection(by: delta, extend: false)
-    case .type(let text):
+    case .type:
       selection = []
-      if query.isEmpty {
-        focus = .input
-      } else {
-        focus = .search
-        query += text
-        return
-      }
+      focus = query.isEmpty ? .input : .search
+      return
     case .extend(let delta):
       moveSelection(by: delta, extend: true)
     case .selectNewest:
@@ -527,6 +617,7 @@ final class ListModel {
       focus = .input
     case .stepLabel(let delta):
       strip.step(delta)
+      leaveHiddenRows()
       return
     case .backToAll:
       pick(nil, .click)
@@ -586,8 +677,14 @@ final class ListModel {
     case .labelMenuMove(let delta):
       labelMenu?.moveHighlight(delta)
       return
+    case .openLabelMenu:
+      openLabelMenu()
+      return
     case .labelMenuPick:
       if let name = labelMenu?.highlightedName { pickLabel(name, .click) }
+      return
+    case .labelMenuToggle:
+      if let name = labelMenu?.highlightedName { pickLabel(name, .command) }
       return
     case .labelMenuClose:
       closeLabelMenu()
@@ -664,14 +761,18 @@ final class ListModel {
 
   private func cancelEdit() {
     guard editing?.isSaving != true else { return }
-    editing = nil
-    if focus == .edit { focus = .list }
+    movingSelectionOffFilteredRows {
+      editing = nil
+      if focus == .edit { focus = .list }
+    }
   }
 
   private func endEdit() {
-    editing = nil
-    if picker?.isEdit == true { dismissPicker(to: .list) }
-    if focus == .edit { focus = .list }
+    movingSelectionOffFilteredRows {
+      editing = nil
+      if picker?.isEdit == true { dismissPicker(to: .list) }
+      if focus == .edit { focus = .list }
+    }
     runQueuedSelect()
   }
 
@@ -741,7 +842,7 @@ final class ListModel {
       updated[position] = .thought(thought)
       changed = true
     }
-    if changed { entries = updated }
+    if changed { movingSelectionOffFilteredRows { entries = updated } }
   }
 
   private func retagPending(for op: StripOp) {
@@ -795,6 +896,7 @@ final class ListModel {
 
   private func runSearch() {
     refreshMatches()
+    leaveHiddenRows()
     pruneSelection()
   }
 
@@ -902,6 +1004,7 @@ final class ListModel {
     keepsFeedback = true
     focus = labelMenuReturn == .edit && editing == nil ? .list : labelMenuReturn
     keepsFeedback = false
+    leaveHiddenRows()
   }
 
   func pickLabel(_ name: String, _ kind: LabelPick) {
@@ -917,6 +1020,7 @@ final class ListModel {
   func showLabel(_ name: String) {
     strip.choose(name)
     dropHashtagToken()
+    leaveHiddenRows()
   }
 
   private func dropHashtagToken() {
@@ -938,6 +1042,7 @@ final class ListModel {
       strip.addToFilter(name)
     }
     if token != nil { dropHashtagToken() }
+    leaveHiddenRows()
   }
 
   func openNameField(_ mode: LabelNameMode) {
@@ -960,10 +1065,12 @@ final class ListModel {
   }
 
   private func dismissPicker(to back: Focus) {
-    picker = nil
-    keepsFeedback = true
-    focus = back
-    keepsFeedback = false
+    movingSelectionOffFilteredRows {
+      picker = nil
+      keepsFeedback = true
+      focus = back
+      keepsFeedback = false
+    }
   }
 
   private func openMenu() {
@@ -1171,17 +1278,21 @@ final class ListModel {
     }
   }
 
-  private func refreshMatches() {
+  private func refreshMatches(reloading: Bool = false) {
     guard isSearching else {
       matches = nil
+      earlierMatches = []
       imageExcerpts = [:]
       return
     }
     do {
       let ids = try index.search(searchText)
-      matches = Set(ids.map(\.rawValue))
+      let found = Set(ids.map(\.rawValue))
+      earlierMatches = reloading ? earlierMatches.union(matches ?? []).subtracting(found) : []
+      matches = found
+      let shown = ids + earlierMatches.compactMap { ThoughtID(rawValue: $0) }
       imageExcerpts = Dictionary(
-        uniqueKeysWithValues: try index.imageTextExcerpts(for: ids, query: searchText).map {
+        uniqueKeysWithValues: try index.imageTextExcerpts(for: shown, query: searchText).map {
           ($0.key.rawValue, $0.value)
         })
     } catch let error as ThoughtsError {
@@ -1196,7 +1307,7 @@ final class ListModel {
   }
 
   private func pruneSelection() {
-    let names = Set(visible.map(\.fileName))
+    let names = Set((labelMenu == nil ? visible : entries).map(\.fileName))
     let kept = selection.filter { names.contains($0) }
     if kept != selection { selection = kept }
   }

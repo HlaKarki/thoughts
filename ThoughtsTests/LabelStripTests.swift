@@ -37,7 +37,7 @@ struct LabelStripTests {
     strip.toggle("home")
     #expect(strip.admits(thought("h.md", tags: ["Home"]), name: "h.md"))
     #expect(!strip.admits(thought("w.md", tags: ["work"]), name: "w.md"))
-    strip.holdVisible(["w.md"])
+    strip.keepSaved("w.md", tags: ["work"])
     #expect(strip.admits(thought("w.md", tags: ["work"]), name: "w.md"))
     strip.select("work")
     #expect(!strip.admits(thought("a.md", tags: ["agent"]), name: "a.md"))
@@ -121,19 +121,28 @@ struct LabelStripTests {
     #expect(fixture.model.visible.count == 1)
   }
 
-  @Test func refreshKeepsRowsThatStoppedMatching() throws {
+  @Test func refreshDropsRowsThatStoppedMatchingButNotTheOneBeingEdited() throws {
     let fixture = try ListFixture()
-    let first = try fixture.addText("one", daysAgo: 2, tags: ["agent"])
-    try fixture.addText("two", daysAgo: 1, tags: ["agent"])
+    let first = try fixture.addText("one", daysAgo: 3, tags: ["agent"])
+    let second = try fixture.addText("two", daysAgo: 2, tags: ["agent"])
+    let third = try fixture.addText("three", daysAgo: 1, tags: ["agent"])
     try fixture.reload()
-    fixture.model.strip.select("agent")
-    #expect(fixture.model.visible.count == 2)
+    let model = fixture.model
+    model.strip.select("agent")
+    model.select(second.file.lastPathComponent, extend: false)
+    try fixture.retag(second, to: [])
+    try fixture.reload()
+    #expect(
+      model.visible.map(\.fileName) == [first, third].map { $0.file.lastPathComponent })
+    #expect(model.selection == [first.file.lastPathComponent])
+
+    model.perform(.edit)
     try fixture.retag(first, to: [])
     try fixture.reload()
-    #expect(fixture.model.visible.count == 2)
-    fixture.model.strip.select(nil)
-    fixture.model.strip.select("agent")
-    #expect(fixture.model.visible.count == 1)
+    #expect(model.visible.count == 2)
+    model.perform(.cancelEdit)
+    #expect(model.visible.map(\.fileName) == [third.file.lastPathComponent])
+    #expect(model.selection == [third.file.lastPathComponent])
   }
 
   @Test func pickHashtagInSearch() async throws {
@@ -513,11 +522,15 @@ struct LabelManagementTests {
 
   @Test func menuItemsCarryTheSelectedLabelOnlyWhenThereIsOne() {
     let thought = ActionCatalogTests.thought()
-    let own: (ActionItem) -> Bool = { ["newLabel", "renameLabel", "deleteLabel"].contains($0.id) }
-    let one = ActionCatalog.items(for: [thought], labels: LabelMenu(selected: "agent"))
+    let own: (ActionItem) -> Bool = {
+      ["filterByLabel", "newLabel", "renameLabel", "deleteLabel"].contains($0.id)
+    }
+    let one = ActionCatalog.items(
+      for: [thought], labels: LabelMenu(selected: "agent", canFilter: true))
     #expect(
       one.filter(own).map(\.title) == [
-        "New label…", "Rename \u{201C}agent\u{201D}…", "Delete \u{201C}agent\u{201D}",
+        "Filter by label…", "New label…", "Rename \u{201C}agent\u{201D}…",
+        "Delete \u{201C}agent\u{201D}",
       ])
     #expect(one.last?.id == "delete")
     let none = ActionCatalog.items(for: [thought], labels: LabelMenu(selected: nil))

@@ -44,7 +44,7 @@ export const scratchpad: Page = {
           kind: 'list',
           items: [
             ['⌘Return marks a thought done, and Clear done in the ⋯ menu hides the finished ones.'],
-            ['⌘Z undoes a delete, a Clear done or an edit.'],
+            ['⌘Z undoes a delete, a Clear done, an edit or a label change.'],
             ['⌘C copies a thought, ready to paste into a prompt or a message.'],
           ],
         },

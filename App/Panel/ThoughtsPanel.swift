@@ -175,7 +175,7 @@ final class ThoughtsPanel: NSPanel {
   static func editAction(for event: NSEvent) -> Selector? {
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
       .subtracting([.capsLock, .numericPad, .function])
-    guard let key = event.charactersIgnoringModifiers?.lowercased() else { return nil }
+    guard let key = event.shortcutLetter else { return nil }
     switch (key, flags) {
     case ("x", .command): return Selector(("cut:"))
     case ("c", .command): return Selector(("copy:"))
@@ -190,7 +190,7 @@ final class ThoughtsPanel: NSPanel {
   static func standardKey(for event: NSEvent) -> StandardKey? {
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
       .subtracting([.capsLock, .numericPad, .function])
-    guard let key = event.charactersIgnoringModifiers else { return nil }
+    guard let key = event.shortcutLetter else { return nil }
     return standardKey(key, flags)
   }
 

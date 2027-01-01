@@ -21,6 +21,7 @@ final class PanelHarness {
     case space
     case tab
     case character(Character)
+    case typing(String, on: Character)
 
     var code: UInt16? {
       switch self {
@@ -31,7 +32,8 @@ final class PanelHarness {
       case .delete: 51
       case .space: 49
       case .tab: 48
-      case .character(let character): Self.letterCodes[Character(character.lowercased())]
+      case .character(let character), .typing(_, on: let character):
+        Self.letterCodes[Character(character.lowercased())]
       }
     }
 
@@ -52,6 +54,7 @@ final class PanelHarness {
       case .space: " "
       case .tab: "\t"
       case .character(let character): String(character)
+      case .typing(let text, on: _): text
       }
     }
 
@@ -169,7 +172,6 @@ final class PanelHarness {
           self?.submitting -= 1
         }
       case .removeAttachment: input.removeAttachment()
-      case .type(let text): input.text += text
       default: break
       }
       actions.perform(command)

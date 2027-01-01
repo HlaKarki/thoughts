@@ -46,11 +46,17 @@ enum VoiceOver {
     press(element.name, shownBy: hosting) { $0 == element }
   }
 
+  static func press(_ name: String, inside container: String, shownBy hosting: NSView) {
+    press(name, shownBy: hosting, inside: container) { $0.name == name }
+  }
+
   private static func press(
-    _ name: String, shownBy hosting: NSView, where matches: (Element) -> Bool
+    _ name: String, shownBy hosting: NSView, inside container: String? = nil,
+    where matches: (Element) -> Bool
   ) {
     reading(hosting) {
-      guard let target = leaves(under: hosting).first(where: { matches($0.element) })?.object
+      let root: NSObject? = container.map { find($0, under: hosting) } ?? hosting
+      guard let root, let target = leaves(under: root).first(where: { matches($0.element) })?.object
       else {
         Issue.record("VoiceOver finds nothing named \(name) to press")
         return
@@ -66,6 +72,14 @@ enum VoiceOver {
     defer { NSApp.setValue(before, forKey: assistive) }
     hosting.layoutSubtreeIfNeeded()
     return read()
+  }
+
+  private static func find(_ name: String, under parent: NSObject) -> NSObject? {
+    for child in children(of: parent) {
+      if text(child, "accessibilityLabel") == name { return child }
+      if let found = find(name, under: child) { return found }
+    }
+    return nil
   }
 
   private static func leaves(under parent: NSObject) -> [(object: NSObject, element: Element)] {

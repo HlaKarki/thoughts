@@ -15,6 +15,7 @@ struct LabelStrip: View {
   var onDelete: (String) -> Void = { _ in }
   var onOpenMenu: () -> Void = {}
   var isMenuOpen = false
+  var onOverflow: (Bool) -> Void = { _ in }
   @State private var scroll = StripScroll()
   @State private var frames: [String: CGRect] = [:]
   @State private var dragging: String?
@@ -83,6 +84,7 @@ struct LabelStrip: View {
         }
         .mask { fadeMask }
         .animation(nil, value: strip.shownNames)
+        .onChange(of: scroll.overflows, initial: true) { onOverflow($1) }
         .onChange(of: StripPlacement(selected: strip.selected, prefix: strip.hashPrefix)) {
           old, new in
           if old.prefix == new.prefix {
@@ -213,6 +215,7 @@ struct StripPin: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .help("Filter by label ⇧⌘L")
     .accessibilityLabel(String(localized: "More labels, \(count) hidden"))
   }
 }
@@ -249,6 +252,7 @@ struct StripTab: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(isSelected ? Self.selectedColor(scheme) : Self.restingColor)
+    .help("Next label ⌃⇥")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 

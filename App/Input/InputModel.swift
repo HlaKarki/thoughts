@@ -27,6 +27,7 @@ enum Attachment: Equatable {
 
 struct ManualSave: Equatable {
   let file: URL
+  let tags: [String]
   let sourceFile: URL?
   let pasteboardChangeCount: Int?
 }
@@ -320,7 +321,8 @@ final class InputModel {
     let sourceFile = new.source?.file.map { URL(fileURLWithPath: $0) }
     onManualSave(
       ManualSave(
-        file: saved.file, sourceFile: sourceFile, pasteboardChangeCount: pasteboardChangeCount))
+        file: saved.file, tags: saved.tags, sourceFile: sourceFile,
+        pasteboardChangeCount: pasteboardChangeCount))
     return saved
   }
 

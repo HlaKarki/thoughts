@@ -122,19 +122,25 @@ enum KeyRouterCases {
       expected: nil),
     KeyRouterCase(
       name: "A letter types into the input", key: KeyEquivalent("a"), focus: .list,
-      characters: "a", expected: .type("a")),
+      characters: "a", expected: .type),
     KeyRouterCase(
       name: "Shift keeps the case of a typed letter", key: KeyEquivalent("a"),
-      modifiers: .shift, focus: .list, characters: "A", expected: .type("A")),
+      modifiers: .shift, focus: .list, characters: "A", expected: .type),
     KeyRouterCase(
       name: "Option types the glyph it makes", key: KeyEquivalent("a"), modifiers: .option,
-      focus: .list, characters: "å", expected: .type("å")),
+      focus: .list, characters: "å", expected: .type),
+    KeyRouterCase(
+      name: "An accent that reads as a space and a mark types", key: KeyEquivalent("s"),
+      modifiers: [.option, .shift], focus: .list, characters: "\u{A0}\u{311}", expected: .type),
+    KeyRouterCase(
+      name: "Option Space does not type", key: .space, modifiers: .option, focus: .list,
+      characters: "\u{A0}", expected: nil),
     KeyRouterCase(
       name: "A digit types", key: KeyEquivalent("1"), focus: .list, characters: "1",
-      expected: .type("1")),
+      expected: .type),
     KeyRouterCase(
       name: "Shift and a symbol types the symbol", key: KeyEquivalent("1"), modifiers: .shift,
-      focus: .list, characters: "!", expected: .type("!")),
+      focus: .list, characters: "!", expected: .type),
     KeyRouterCase(
       name: "Command with a free letter does not type", key: KeyEquivalent("j"),
       modifiers: .command, focus: .list, characters: "j", expected: nil),
@@ -274,8 +280,12 @@ enum KeyRouterCases {
           name: "Down with the picker open and \(focus) focused moves", key: .downArrow,
           focus: focus, overlay: .picker, expected: .pickerMove(1)),
         KeyRouterCase(
-          name: "Return with the picker open and \(focus) focused checks", key: .return,
-          focus: focus, overlay: .picker, expected: .pickerToggle),
+          name: "Return with the picker open and \(focus) focused picks and closes", key: .return,
+          focus: focus, overlay: .picker, expected: .pickerPick),
+        KeyRouterCase(
+          name: "Command Return with the picker open and \(focus) focused picks and stays",
+          key: .return, modifiers: .command, focus: focus, overlay: .picker,
+          expected: .pickerToggle),
         KeyRouterCase(
           name: "Command F with the picker open and \(focus) focused is left to the field",
           key: KeyEquivalent("f"), modifiers: .command, focus: focus, overlay: .picker,
@@ -301,7 +311,32 @@ enum KeyRouterCases {
       KeyRouterCase(
         name: "Command L in search does nothing", key: KeyEquivalent("l"), modifiers: .command,
         focus: .search, expected: nil),
+      KeyRouterCase(
+        name: "Command Return in the label menu picks more", key: .return, modifiers: .command,
+        focus: .labelMenu, overlay: .labelMenu, expected: .labelMenuToggle),
+    ] + filterKey
+
+  static let filterKey: [KeyRouterCase] =
+    [Focus.input, .search, .list].map { focus in
+      shiftCommandL("in \(focus) opens the label filter", focus, expected: .openLabelMenu)
+    } + [
+      shiftCommandL(
+        "in the label filter closes it", .labelMenu, .labelMenu, expected: .labelMenuClose),
+      shiftCommandL("over the hashtag popup does nothing", .input, .suggestions),
+      shiftCommandL("in an edit does nothing", .edit),
+      shiftCommandL("with the actions menu open does nothing", .menu, .menu),
+      shiftCommandL("with the label picker open does nothing", .picker, .picker),
+      shiftCommandL("with the name field open does nothing", .name, .name),
     ]
+
+  private static func shiftCommandL(
+    _ name: String, _ focus: Focus, _ overlay: PanelOverlay = .none,
+    expected: KeyCommand? = nil
+  ) -> KeyRouterCase {
+    KeyRouterCase(
+      name: "Shift Command L \(name)", key: KeyEquivalent("l"), modifiers: [.command, .shift],
+      focus: focus, overlay: overlay, expected: expected)
+  }
 
   static let openMenu: [KeyRouterCase] = [Focus.search, .list, .input, .edit].flatMap { focus in
     [
@@ -380,6 +415,10 @@ struct KeyRouterTests {
     #expect(up == KeyStroke(key: .upArrow, modifiers: [], characters: "\u{F700}"))
     let enter = try #require(KeyStroke(event: event(76, "\u{3}", [.numericPad])))
     #expect(enter == KeyStroke(key: .return, modifiers: [], characters: "\u{3}"))
+    let clear = try #require(KeyStroke(event: event(71, "\u{F739}", [.numericPad])))
+    #expect(clear.key != .escape)
+    let accent = try #require(KeyStroke(event: event(14, "", [.option])))
+    #expect(accent.characters == "\u{B4}")
     let backTab = try #require(KeyStroke(event: event(48, "\u{19}", [.shift])))
     #expect(backTab == KeyStroke(key: .tab, modifiers: .shift, characters: "\u{19}"))
   }

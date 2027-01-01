@@ -24,6 +24,9 @@ enum KeyRouter {
     {
       return .focusSearch
     }
+    if press.key == KeyEquivalent("l"), modifiers == [.command, .shift] {
+      return labelFilter(focus: focus, overlay: overlay)
+    }
     switch focus {
     case .input:
       return input(press, inputIsEmpty: inputIsEmpty, suggesting: overlay == .suggestions)
@@ -44,6 +47,15 @@ enum KeyRouter {
     case .name: .name
     case .labelMenu: .labelMenu
     default: focus
+    }
+  }
+
+  private static func labelFilter(focus: Focus, overlay: PanelOverlay) -> KeyCommand? {
+    switch focus {
+    case .labelMenu: .labelMenuClose
+    case .input where overlay == .suggestions: nil
+    case .input, .search, .list: .openLabelMenu
+    default: nil
     }
   }
 
@@ -113,7 +125,8 @@ enum KeyRouter {
     switch (press.key, press.modifiers) {
     case (.upArrow, []): .pickerMove(-1)
     case (.downArrow, []): .pickerMove(1)
-    case (.return, []): .pickerToggle
+    case (.return, []): .pickerPick
+    case (.return, .command): .pickerToggle
     case (KeyEquivalent("l"), .command): .pickerClose
     case (.tab, []), (.tab, .shift): .ignore
     default: nil
@@ -125,6 +138,7 @@ enum KeyRouter {
     case (.upArrow, []): .labelMenuMove(-1)
     case (.downArrow, []): .labelMenuMove(1)
     case (.return, []): .labelMenuPick
+    case (.return, .command): .labelMenuToggle
     case (.tab, []), (.tab, .shift): .ignore
     default: nil
     }
@@ -168,21 +182,17 @@ enum KeyRouter {
     case (KeyEquivalent("r"), .command): .showInFinder
     case (KeyEquivalent("k"), .command): .actionsMenu
     case (KeyEquivalent("l"), .command): .openLabels
-    default: typed(press).map(KeyCommand.type)
+    default: isTyping(press) ? .type : nil
     }
   }
 
-  private static func typed(_ press: KeyStroke) -> String? {
-    guard press.modifiers.isDisjoint(with: [.command, .control]) else { return nil }
-    let scalars = press.characters.unicodeScalars
-    guard !scalars.isEmpty, scalars.allSatisfy(isPrintable) else { return nil }
-    return press.characters
-  }
-
-  private static func isPrintable(_ scalar: Unicode.Scalar) -> Bool {
+  private static func isTyping(_ press: KeyStroke) -> Bool {
     let functionKeys: ClosedRange<UInt32> = 0xF700...0xF8FF
-    return !CharacterSet.controlCharacters.contains(scalar)
-      && !CharacterSet.whitespacesAndNewlines.contains(scalar)
-      && !functionKeys.contains(scalar.value)
+    let text = press.characters
+    return press.modifiers.isDisjoint(with: [.command, .control])
+      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && text.unicodeScalars.allSatisfy {
+        !CharacterSet.controlCharacters.contains($0) && !functionKeys.contains($0.value)
+      }
   }
 }

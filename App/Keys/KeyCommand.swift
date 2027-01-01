@@ -49,7 +49,7 @@ enum KeyCommand: Equatable {
   case clearDone
   case actionsMenu
   case backToInput
-  case type(String)
+  case type
   case menuMove(Int)
   case menuRun
   case menuClose
@@ -60,10 +60,13 @@ enum KeyCommand: Equatable {
   case suggestClose
   case openLabels
   case pickerMove(Int)
+  case pickerPick
   case pickerToggle
   case pickerClose
   case labelMenuMove(Int)
+  case openLabelMenu
   case labelMenuPick
+  case labelMenuToggle
   case labelMenuClose
   case newLabel
   case renameLabel(String)

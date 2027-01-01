@@ -27,6 +27,55 @@ struct UndoTests {
     try rig.fixture.store.entries().compactMap(\.thought)
   }
 
+  enum Change: CaseIterable {
+    case relabel, labelDelete, done, edit, delete, clearDone
+  }
+
+  @Test(arguments: Change.allCases)
+  func undoAndRedoSayWhenTheFilterHidesTheThoughtTheyChanged(_ change: Change) async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let thought = try rig.fixture.addText(
+      "one", daysAgo: 3, done: change == .clearDone, tags: ["prompt"])
+    try rig.fixture.addText("two", daysAgo: 2, tags: ["work"])
+    try rig.fixture.reload()
+    model.select(thought.file.lastPathComponent, extend: false)
+    switch change {
+    case .relabel: rig.actions.relabel(.set(rows: [thought], add: [], remove: ["prompt"]))
+    case .labelDelete: rig.actions.relabel(.delete("prompt"))
+    case .done: rig.actions.perform(.toggleDone)
+    case .edit:
+      EditInPlaceTests.begin(rig, thought)
+      model.editText = "one, edited"
+      rig.actions.perform(.saveEdit)
+    case .delete: rig.actions.perform(.delete)
+    case .clearDone: rig.actions.perform(.clearDone)
+    }
+    await rig.actions.pending?.value
+    try rig.fixture.deliver()
+    model.pick("work", .click)
+
+    rig.actions.undoManager.undo()
+    #expect(model.feedback?.text == "Undone. The filter hides that thought.")
+    try rig.fixture.deliver()
+    rig.actions.undoManager.redo()
+    #expect(model.feedback?.text == "Redone. The filter hides that thought.")
+  }
+
+  @Test func undoUnderTheFilterThatHidTheThoughtBringsItBackWithoutALine() async throws {
+    let rig = try Self.rig()
+    let model = rig.fixture.model
+    let thought = try rig.fixture.addText("one", daysAgo: 3, tags: ["prompt"])
+    try rig.fixture.reload()
+    model.strip.select("prompt")
+    rig.actions.relabel(.set(rows: [thought], add: [], remove: ["prompt"]))
+    await rig.actions.pending?.value
+    rig.actions.undoManager.undo()
+    #expect(Self.names(rig) == [thought.file.lastPathComponent])
+    #expect(model.selection == [thought.file.lastPathComponent])
+    #expect(model.feedback == nil)
+  }
+
   @Test func deletingKeepsTheHighlightInTheSameSpotOfTheBottomAlignedList() async throws {
     let rig = try Self.rig()
     let model = rig.fixture.model
@@ -653,6 +702,32 @@ extension UndoTests {
     #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work"] })
   }
 
+  @Test func pickingMoreKeepsThePickerOpenAndPickingClosesIt() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 1)
+    let model = rig.fixture.model
+    model.perform(.pickerToggle)
+    await rig.actions.pending?.value
+    #expect(model.isPickerOpen)
+    model.picker?.query = "home"
+    model.perform(.pickerPick)
+    #expect(!model.isPickerOpen)
+    #expect(model.focus == .list)
+    await rig.actions.pending?.value
+    #expect(try Self.stored(rig).allSatisfy { $0.tags == ["work", "home"] })
+  }
+
+  @Test func pickingAnImpossibleNameKeepsThePickerOpen() async throws {
+    let rig = try Self.rig()
+    _ = try Self.labelled(rig, count: 1)
+    let model = rig.fixture.model
+    model.picker?.query = "a b"
+    model.perform(.pickerPick)
+    #expect(model.isPickerOpen)
+    #expect(model.feedback?.text == "Label names can't have spaces")
+    #expect(try Self.stored(rig).allSatisfy { $0.tags.isEmpty })
+  }
+
   @Test func oneThoughtUsesTheSingularChip() async throws {
     let rig = try Self.rig()
     _ = try Self.labelled(rig, count: 1)
@@ -1223,5 +1298,24 @@ extension UndoTests {
     await Self.rename(rig, "agent", to: "bots")
     rig.actions.undoManager.undo()
     #expect(model.strip.names == ["x", "agent", "z"])
+  }
+
+  @Test func redoingADeleteThatTheFilterHidesKeepsTheSelection() async throws {
+    let rig = try UndoTests.rig()
+    UndoTests.wired(rig)
+    let model = rig.fixture.model
+    let gone = try rig.fixture.addText("one", daysAgo: 2, tags: ["prompt"])
+    let kept = try rig.fixture.addText("two", daysAgo: 1, tags: ["work"])
+    try rig.fixture.reload()
+    model.select(gone.file.lastPathComponent, extend: false)
+    rig.actions.perform(.delete)
+    await rig.actions.pending?.value
+    rig.actions.undoManager.undo()
+    try rig.fixture.deliver()
+    model.pick("work", .click)
+    model.select(kept.file.lastPathComponent, extend: false)
+    rig.actions.undoManager.redo()
+    #expect(model.selection == [kept.file.lastPathComponent])
+    #expect(model.focus == .list)
   }
 }

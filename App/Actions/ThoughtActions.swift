@@ -45,6 +45,7 @@ final class ThoughtActions {
     case .openSource: openSource()
     case .showInFinder: showInFinder()
     case .saveEdit: saveEdit()
+    case .pickerPick: if togglePicked() { list.closePicker() }
     case .pickerToggle: togglePicked()
     case .nameSubmit: submitName()
     case .deleteLabel(let name): relabel(.delete(name))
@@ -228,7 +229,7 @@ final class ThoughtActions {
     }
     let ids: Set<ThoughtID>? =
       list.strip.isFiltering || list.isSearching
-      ? Set(list.visible.compactMap { $0.thought?.id }) : nil
+      ? Set(list.shownByFilter.compactMap { $0.thought?.id }) : nil
     let label =
       list.strip.hashPrefix == nil && list.strip.selected.count == 1 ? list.strip.selected[0] : nil
     run(
@@ -284,13 +285,15 @@ final class ThoughtActions {
     }
   }
 
-  private func togglePicked() {
-    guard let picker = list.picker else { return }
+  @discardableResult
+  private func togglePicked() -> Bool {
+    guard let picker = list.picker else { return false }
     guard let edit = picker.toggle() else {
       if let problem = picker.problem { list.tell(problem.message) }
-      return
+      return false
     }
     if picker.isRows { relabel(edit) }
+    return true
   }
 
   func relabel(_ edit: LabelEdit) {
@@ -315,7 +318,7 @@ final class ThoughtActions {
     let oldIndex = list.strip.names.firstIndex { LabelRules.key($0) == LabelRules.key(label) }
     let oldName = oldIndex.map { list.strip.names[$0] } ?? label
     let inverse = list.strip.apply(edit)
-    list.strip.holdVisible(shown)
+    let hold = list.holdRows(shown)
     run(
       { store in
         var amendments: [Amendment] = []
@@ -354,6 +357,7 @@ final class ThoughtActions {
       rollback: { [list] _ in
         if suppressing { list.strip.release(label) }
         if let inverse { list.strip.perform(inverse) }
+        list.releaseRows(hold)
       },
       finish: { [self] result in
         if suppressing { list.strip.release(label) }
@@ -361,8 +365,8 @@ final class ThoughtActions {
           list.strip.perform(
             .insert(oldName, at: oldIndex ?? list.strip.names.count, selected: false))
         }
-        list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
+        list.releaseRows(hold)
         if let inverse { record(.folder(result.reversals, restoring: inverse)) }
         folderChip(edit, applied: result.applied.count, skipped: result.skipped)
       })
@@ -438,6 +442,8 @@ final class ThoughtActions {
     guard !unique.isEmpty, let store = makeStore() else { return }
     list.strip.apply(edit)
     let ids = unique.map(\.id)
+    let names = unique.map { $0.file.lastPathComponent }
+    let hold = list.holdRows(names)
     var held: [ThoughtID: [String]] = [:]
     for (row, shown) in zip(unique, list.displayedTags(for: unique)) {
       held[row.id] = LabelPickerModel.retagged(shown, add: add, remove: remove)
@@ -472,11 +478,14 @@ final class ThoughtActions {
             skipped: missing + outcome.skipped.count))
       },
       store: store,
-      rollback: { [list] _ in list.releaseTags(ids) },
+      rollback: { [list] _ in
+        list.releaseTags(ids)
+        list.releaseRows(hold)
+      },
       finish: { [self] result in
-        list.strip.holdVisible(result.applied.map { $0.file.lastPathComponent })
         list.replace(result.applied)
         list.releaseTags(ids)
+        list.releaseRows(hold)
         if !result.reversals.isEmpty { record(.amendEach(result.reversals)) }
         if result.skipped > 0 {
           list.tell(Self.skipLine(result.skipped))

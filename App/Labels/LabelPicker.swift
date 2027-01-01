@@ -25,7 +25,9 @@ struct LabelPicker: View {
             .padding(.leading, PopupMetrics.textInset)
             .frame(maxWidth: .infinity, minHeight: PopupMetrics.rowHeight, alignment: .leading)
         } else {
-          PopupRows(rowCount: items.count, highlight: highlight) {
+          PopupRows(
+            rowCount: items.count, highlight: highlight, follows: picker.followsHighlight
+          ) {
             ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
               row(item, highlighted: offset == highlight, offset: offset)
                 .id(offset)
@@ -46,8 +48,9 @@ struct LabelPicker: View {
 
   private func row(_ item: PickerItem, highlighted: Bool, offset: Int) -> some View {
     Button {
-      picker.highlight = offset
-      list.perform(.pickerToggle)
+      picker.point(at: offset)
+      let staysOpen = NSApp.currentEvent?.modifierFlags.contains(.command) == true
+      list.perform(staysOpen ? .pickerToggle : .pickerPick)
     } label: {
       HStack(spacing: 8) {
         check(item.state)
@@ -72,6 +75,10 @@ struct LabelPicker: View {
     .accessibilityLabel(Text(verbatim: title(of: item)))
     .accessibilityValue(Text(verbatim: spoken(item.state)))
     .accessibilityAddTraits(highlighted ? .isSelected : [])
+    .accessibilityAction(named: String(localized: "Pick and keep open")) {
+      picker.point(at: offset)
+      list.perform(.pickerToggle)
+    }
   }
 
   private func title(of item: PickerItem) -> String {

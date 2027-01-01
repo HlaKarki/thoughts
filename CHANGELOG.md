@@ -2,6 +2,29 @@
 
 This file lists what changes in each version of Thoughts. A minor version, like 1.1, adds features. A patch version, like 1.0.1, only fixes bugs.
 
+## 1.7.0 (2027-01-01)
+
+### Added
+
+- Press ⇧⌘L to filter by a label from the keyboard. Type part of its name and press Return, or press ⌘Return to pick several. It is also in the ⌘K menu.
+- The ⋯ menu has a link to star Thoughts on GitHub.
+
+### Changed
+
+- Picking a label closes the label picker. To pick several, press ⌘Return or ⌘-click, which keeps it open.
+- While you filter by a label, a thought that loses that label leaves the list, and ⌘Z brings it back. It used to stay until you changed the filter.
+- Clicking a thought no longer scrolls the list.
+
+### Fixed
+
+- The ⌘ shortcuts in the panel work while a keyboard without Latin letters is on, such as Korean or Russian.
+- When you start typing with a thought selected, the first letter goes through your keyboard's input method, so Korean syllables and accents like é come out whole. Fast typing no longer loses the second letter.
+- The thought you reach with the arrow keys is no longer hidden under the fade at the bottom of the list. The same goes for the lists of labels.
+- A long thought you are editing scrolls inside its box, and the whole box stays on screen.
+- Changing the filter or the search no longer leaves a hidden thought selected, and a thought that stays selected stays in view.
+- ⌘Z and ⇧⌘Z say so when the filter hides the thought they changed.
+- The command that Settings copies for Claude Code adds Thoughts for every folder. It used to add it only for the folder you ran the command in.
+
 ## 1.6.0 (2026-12-29)
 
 ### Added

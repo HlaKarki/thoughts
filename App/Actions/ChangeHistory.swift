@@ -105,9 +105,12 @@ extension ThoughtActions {
         list.releaseRemoval(of: Set(names))
         list.expectRestored(names)
         list.reveal(names)
+        tellHidden(Self.entries(at: files.map(\.original), in: store))
       case .trash(let originals):
         let names = Set(originals.filter(Self.isThoughtFile).map(\.lastPathComponent))
         let neighbor = list.neighbor(excluding: names)
+        let leaving = Self.entries(at: originals, in: store)
+        let takesShownRows = list.visible.contains { names.contains($0.fileName) }
         list.holdRemoval(of: names)
         let moved: [TrashedFile]
         do {
@@ -117,8 +120,11 @@ extension ThoughtActions {
           throw error
         }
         record(.restore(moved))
-        list.selection = neighbor.map { [$0] } ?? []
-        if neighbor == nil { list.focus = .input }
+        if takesShownRows {
+          list.selection = neighbor.map { [$0] } ?? []
+          if neighbor == nil { list.focus = .input }
+        }
+        tellHidden(leaving)
       case .amend(let reversals):
         let current = reversals.map { reversal in
           Reversal(
@@ -133,7 +139,9 @@ extension ThoughtActions {
           }
         }
         record(.amend(zip(current, applied).map { $0.flipped(at: $1.version) }))
+        list.replace(applied)
         list.reveal(applied.map { $0.file.lastPathComponent })
+        tellHidden(applied.map(ThoughtEntry.thought))
       case .folder(let reversals, let restoring):
         let current = reversals.map { reversal in
           Reversal(
@@ -147,12 +155,13 @@ extension ThoughtActions {
         let flipped = current.compactMap { reversal in
           landed[reversal.id].map { reversal.flipped(at: $0.version) }
         }
-        let inverse = list.strip.perform(restoring)
-        record(.folder(flipped, restoring: inverse))
-        let names = outcome.applied.map { $0.file.lastPathComponent }
-        list.strip.holdVisible(names)
-        list.replace(outcome.applied)
-        list.reveal(names)
+        list.movingSelectionOffFilteredRows {
+          let inverse = list.strip.perform(restoring)
+          record(.folder(flipped, restoring: inverse))
+          list.replace(outcome.applied)
+        }
+        list.reveal(outcome.applied.map { $0.file.lastPathComponent })
+        tellHidden(outcome.applied.map(ThoughtEntry.thought))
         if !outcome.skipped.isEmpty { list.tell(Self.skipLine(outcome.skipped.count)) }
       case .amendEach(let reversals):
         let current = reversals.map { reversal in
@@ -169,13 +178,33 @@ extension ThoughtActions {
         }
         if !flipped.isEmpty { record(.amendEach(flipped)) }
         let names = outcome.applied.map { $0.file.lastPathComponent }
-        list.strip.holdVisible(names)
         list.replace(outcome.applied)
         list.reveal(names)
+        tellHidden(outcome.applied.map(ThoughtEntry.thought))
         if !outcome.skipped.isEmpty { list.tell(Self.skipLine(outcome.skipped.count)) }
       }
     } catch {
       list.tell(Self.reason(for: error))
+    }
+  }
+
+  private static func entries(at files: [URL], in store: ThoughtStore) -> [ThoughtEntry] {
+    files.filter(isThoughtFile).compactMap { try? store.entry(at: $0) }
+  }
+
+  private func tellHidden(_ entries: [ThoughtEntry]) {
+    let count = list.countHiddenByFilter(entries)
+    guard count > 0 else { return }
+    if undoManager.isRedoing {
+      list.tell(
+        count == 1
+          ? String(localized: "Redone. The filter hides that thought.")
+          : String(localized: "Redone. The filter hides \(count) of the thoughts."))
+    } else {
+      list.tell(
+        count == 1
+          ? String(localized: "Undone. The filter hides that thought.")
+          : String(localized: "Undone. The filter hides \(count) of the thoughts."))
     }
   }
 

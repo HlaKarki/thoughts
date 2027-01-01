@@ -4,6 +4,8 @@ import ThoughtsCore
 
 final class EditTextView: NSTextView {
   var onFocus: (() -> Void)?
+  private let measuringLayout = NSLayoutManager()
+  private let measuringContainer = NSTextContainer()
 
   static let font = NSFont.systemFont(ofSize: 13)
   static let lineSpacing: CGFloat = 2
@@ -14,12 +16,18 @@ final class EditTextView: NSTextView {
     let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
     storage.addLayoutManager(layout)
     layout.addTextContainer(container)
+    storage.addLayoutManager(measuringLayout)
+    measuringLayout.addTextContainer(measuringContainer)
+    measuringContainer.lineFragmentPadding = 0
     super.init(frame: .zero, textContainer: container)
     container.lineFragmentPadding = 0
     container.widthTracksTextView = true
     textContainerInset = .zero
     isHorizontallyResizable = false
-    isVerticallyResizable = false
+    isVerticallyResizable = true
+    autoresizingMask = .width
+    maxSize = NSSize(
+      width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     drawsBackground = false
     isRichText = false
     allowsUndo = true
@@ -53,11 +61,10 @@ final class EditTextView: NSTextView {
   }
 
   func height(fitting width: CGFloat) -> CGFloat {
-    guard let layout = layoutManager, let container = textContainer else { return 18 }
-    container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
-    layout.ensureLayout(for: container)
-    let used = layout.usedRect(for: container).height
-    let extra = layout.extraLineFragmentRect.maxY
+    measuringContainer.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+    measuringLayout.ensureLayout(for: measuringContainer)
+    let used = measuringLayout.usedRect(for: measuringContainer).height
+    let extra = measuringLayout.extraLineFragmentRect.maxY
     return max(ceil(max(used, extra)), 18)
   }
 
@@ -73,6 +80,7 @@ final class EditTextView: NSTextView {
       guard let self, let window = self.window else { return }
       window.makeFirstResponder(self)
       setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+      scrollRangeToVisible(selectedRange())
     }
   }
 
@@ -100,34 +108,64 @@ final class EditTextView: NSTextView {
   }
 }
 
+final class EditScrollView: NSScrollView {
+  let textView = EditTextView()
+
+  init() {
+    super.init(frame: .zero)
+    drawsBackground = false
+    borderType = .noBorder
+    hasVerticalScroller = true
+    autohidesScrollers = true
+    scrollerStyle = .overlay
+    verticalScrollElasticity = .none
+    documentView = textView
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    guard textView.frame.height > contentSize.height else {
+      nextResponder?.scrollWheel(with: event)
+      return
+    }
+    super.scrollWheel(with: event)
+  }
+}
+
 struct EditField: NSViewRepresentable {
   @Binding var text: String
   let isFocused: Bool
+  let maxHeight: CGFloat
   let onFocus: () -> Void
 
   func makeCoordinator() -> Coordinator {
     Coordinator(text: $text)
   }
 
-  func makeNSView(context: Context) -> EditTextView {
-    let view = EditTextView()
-    view.delegate = context.coordinator
-    view.setText(text)
+  func makeNSView(context: Context) -> EditScrollView {
+    let view = EditScrollView()
+    view.textView.delegate = context.coordinator
+    view.textView.setText(text)
     return view
   }
 
-  func updateNSView(_ view: EditTextView, context: Context) {
+  func updateNSView(_ scroller: EditScrollView, context: Context) {
+    let view = scroller.textView
     context.coordinator.text = $text
     view.onFocus = onFocus
     view.setText(text)
     if isFocused { view.claimFocus() }
   }
 
-  func sizeThatFits(_ proposal: ProposedViewSize, nsView: EditTextView, context: Context)
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: EditScrollView, context: Context)
     -> CGSize?
   {
     let width = proposal.width ?? 200
-    return CGSize(width: width, height: nsView.height(fitting: width))
+    return CGSize(width: width, height: min(nsView.textView.height(fitting: width), maxHeight))
   }
 
   final class Coordinator: NSObject, NSTextViewDelegate {
@@ -148,20 +186,37 @@ struct EditRow: View {
   let thought: Thought
   let time: String
   @Bindable var list: ListModel
+  let maxHeight: CGFloat
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     RowFrame(time: time, selected: false) {
       VStack(alignment: .leading, spacing: 6) {
-        if let url = thought.imageFileURL { RowThumbnail(url: url) }
+        if let picture { RowThumbnail(url: picture) }
         EditField(
-          text: $list.editText, isFocused: list.focus == .edit,
+          text: $list.editText, isFocused: list.focus == .edit, maxHeight: fieldHeight,
           onFocus: { list.fieldDidTakeFocus(.edit) }
         )
         .padding(.vertical, 1)
       }
     }
     .background { surface }
+  }
+
+  private static let shortestField: CGFloat = 54
+
+  private var heightWithoutPicture: CGFloat { maxHeight - 18 }
+
+  private var heightBelowPicture: CGFloat {
+    heightWithoutPicture - ThumbnailLoader.maxSize.height - 6
+  }
+
+  private var picture: URL? {
+    heightBelowPicture >= Self.shortestField ? thought.imageFileURL : nil
+  }
+
+  private var fieldHeight: CGFloat {
+    max(picture == nil ? heightWithoutPicture : heightBelowPicture, Self.shortestField)
   }
 
   private var surface: some View {
