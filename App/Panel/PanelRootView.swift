@@ -180,6 +180,7 @@ struct PanelRootView: View {
     Group {
       if !list.visible.isEmpty {
         ThoughtListView(model: list)
+          .transition(.identity)
       } else if let message = list.emptyFilterMessage {
         NoMatchesView(text: message)
           .allowsHitTesting(false)

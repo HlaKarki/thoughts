@@ -671,6 +671,29 @@ struct ListRevealTests {
     }
   }
 
+  @Test(arguments: [110, 120, 130, 140, 150])
+  func theSelectedRowIsInViewWhenAnEmptyFilterEndsRightAway(_ pause: Int) async throws {
+    try await PanelHarness.run { harness in
+      try Self.seedRare(harness)
+      harness.list.strip.add("empty")
+      try await harness.show()
+      await harness.press(.up)
+      let oldest = try #require(harness.list.visible.first?.fileName)
+      harness.list.selection = [oldest]
+      await Self.drawAFrame(harness)
+      harness.list.openLabelMenu()
+      harness.list.labelMenu?.query = "empty"
+      harness.list.perform(.labelMenuToggle)
+      try await Task.sleep(for: .milliseconds(pause))
+      #expect(harness.list.visible.isEmpty)
+      harness.list.perform(.labelMenuToggle)
+      await Self.drawAFrame(harness)
+      await Self.waitForTheSelectedRow(harness)
+      #expect(harness.list.selection == [oldest])
+      try Self.expectReadable(harness, "\(pause) ms after the filter emptied the list")
+    }
+  }
+
   static func seedRare(_ harness: PanelHarness) throws {
     for number in 1...40 {
       try harness.fixture.addText(
